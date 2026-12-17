@@ -10,6 +10,18 @@ from ml.class_labels import load_disease_catalog
 router = APIRouter(tags=["health"])
 
 
+@router.get("/")
+async def root() -> dict:
+    settings = get_settings()
+    return {
+        "service": settings.app_name,
+        "status": "ok",
+        "docs": "/docs",
+        "health": "/health",
+        "frontend_url": "http://localhost:3000",
+    }
+
+
 @router.get("/health")
 async def health_check() -> dict:
     settings = get_settings()
