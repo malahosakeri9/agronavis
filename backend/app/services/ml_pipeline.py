@@ -95,7 +95,7 @@ class CropDiseasePipeline:
             self._resnet_model = build_resnet18_86(num_classes=NUM_CLASSES, pretrained_backbone=False)
 
     def check_plant_scope(self, image: Image.Image) -> dict[str, Any]:
-        """Stage 3: CLIP ViT-B/32 4-prompt out-of-scope filter (reject if non-plant > 0.85)."""
+        """Stage 3: CLIP ViT-B/32 4-prompt out-of-scope filter (reject non-plant > 0.85 or dominant human/non-plant)."""
         model, processor = self._ensure_clip()
         if model is not None and processor is not None:
             import torch
@@ -110,42 +110,65 @@ class CropDiseasePipeline:
                 for (text, _), prob in zip(CLIP_PROMPTS, probs)
             }
             plant_score = float(probs[0])
+            person_score = float(probs[1])
             non_plant_max = max(float(p) for p in probs[1:])
-            rejected = non_plant_max > self.settings.clip_non_plant_threshold
+            non_plant_total = sum(float(p) for p in probs[1:])
+            threshold = self.settings.clip_non_plant_threshold
+            rejected = (
+                non_plant_max > threshold
+                or non_plant_total > threshold
+                or (person_score > 0.45 and person_score > plant_score)
+            )
             return {
                 "method": "clip_vit_b32",
                 "plant_score": round(plant_score, 4),
                 "non_plant_max_score": round(non_plant_max, 4),
+                "non_plant_total_score": round(non_plant_total, 4),
                 "rejected": rejected,
                 "prompt_scores": scores,
             }
 
-        # Lightweight color/texture heuristic fallback if CLIP weights aren't downloaded offline
-        stat = ImageStat.Stat(image.convert("RGB"))
-        r_mean, g_mean, b_mean = stat.mean
-        r_std, g_std, b_std = stat.stddev
-        is_flat_blank = (r_std + g_std + b_std) < 9.0
-        has_foliage_hue = g_mean >= (r_mean * 0.78) and g_mean >= (b_mean * 0.85)
+        # Lightweight color/texture/skin-tone heuristic fallback if CLIP weights aren't loaded
+        small = image.convert("RGB").resize((128, 128), Image.Resampling.BILINEAR)
+        arr = np.asarray(small, dtype=np.float32)
+        r, g, b = arr[:, :, 0], arr[:, :, 1], arr[:, :, 2]
+        std_sum = float(np.std(r) + np.std(g) + np.std(b))
+        is_flat_blank = std_sum < 9.0
+
+        green_mask = (g > r * 0.96) & (g > b * 1.04) & ((2.0 * g - r - b) > 12.0)
+        skin_mask = (r > 95) & (g > 40) & (b > 20) & (r > g) & (r > b) & ((r - g) > 12) & ((r - b) > 20)
+        green_ratio = float(np.mean(green_mask))
+        skin_ratio = float(np.mean(skin_mask))
+
         if is_flat_blank:
-            plant_score = 0.06
+            plant_score = 0.05
             non_plant_max = 0.91
-        elif has_foliage_hue:
+            non_plant_total = 0.95
+        elif skin_ratio > 0.12 and skin_ratio > green_ratio * 1.5:
+            plant_score = 0.06
+            non_plant_max = 0.89
+            non_plant_total = 0.94
+        elif green_ratio >= 0.06:
             plant_score = 0.86
             non_plant_max = 0.08
+            non_plant_total = 0.14
         else:
-            plant_score = 0.55
-            non_plant_max = 0.25
+            plant_score = 0.12
+            non_plant_max = 0.86
+            non_plant_total = 0.88
 
+        rejected = non_plant_max > self.settings.clip_non_plant_threshold or non_plant_total > self.settings.clip_non_plant_threshold
         return {
             "method": "heuristic_fallback",
             "plant_score": round(plant_score, 4),
             "non_plant_max_score": round(non_plant_max, 4),
-            "rejected": non_plant_max > self.settings.clip_non_plant_threshold,
+            "non_plant_total_score": round(non_plant_total, 4),
+            "rejected": rejected,
             "prompt_scores": {
                 CLIP_PROMPTS[0][0]: round(plant_score, 4),
-                CLIP_PROMPTS[1][0]: round((1.0 - plant_score) * 0.35, 4),
+                CLIP_PROMPTS[1][0]: round(non_plant_max if skin_ratio > 0.12 else (1.0 - plant_score) * 0.35, 4),
                 CLIP_PROMPTS[2][0]: round((1.0 - plant_score) * 0.35, 4),
-                CLIP_PROMPTS[3][0]: round(non_plant_max, 4),
+                CLIP_PROMPTS[3][0]: round(non_plant_max if is_flat_blank else (1.0 - plant_score) * 0.30, 4),
             },
         }
 
@@ -189,14 +212,17 @@ class CropDiseasePipeline:
         # Stage 3: Out-of-scope CLIP filter
         scope = self.check_plant_scope(image)
         if scope["rejected"]:
+            score_val = max(
+                float(scope.get("non_plant_max_score", 0.0)),
+                float(scope.get("non_plant_total_score", 0.0)),
+            )
             return {
                 "status": "rejected",
                 "error_code": "NO_CROP_FOUND",
                 "message": "No Crop Found",
                 "detail": (
-                    "CLIP visual screening detected a non-plant subject with confidence "
-                    f"{scope['non_plant_max_score']:.2%} (> 85% threshold). "
-                    "Please capture a clear close-up of a crop leaf."
+                    "Stage 3 visual screening detected a non-plant subject (human, object, or background) "
+                    f"with non-plant confidence {score_val:.1%}. Please capture a clear close-up of a crop leaf."
                 ),
                 "clip_check": scope,
                 "inference_mode": inference_mode,

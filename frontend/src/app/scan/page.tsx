@@ -31,6 +31,7 @@ interface DiagnosisResponse {
     method: string;
     plant_score: number;
     non_plant_max_score: number;
+    non_plant_total_score?: number;
     rejected: boolean;
   };
   preprocessing?: {
@@ -294,7 +295,13 @@ export default function CropScanPage() {
                   <h2 className="text-lg font-extrabold">{t('scan.noCropFound')}</h2>
                   <p className="text-xs font-semibold text-red-700">
                     Stage 3 Non-Plant Score:{' '}
-                    {((result.clip_check?.non_plant_max_score ?? 0.9) * 100).toFixed(1)}% (&gt; 85%)
+                    {(
+                      Math.max(
+                        result.clip_check?.non_plant_max_score ?? 0.9,
+                        result.clip_check?.non_plant_total_score ?? 0
+                      ) * 100
+                    ).toFixed(1)}
+                    % ({result.clip_check?.method === 'clip_vit_b32' ? 'CLIP ViT-B/32' : 'Offline Filter'})
                   </p>
                 </div>
               </div>

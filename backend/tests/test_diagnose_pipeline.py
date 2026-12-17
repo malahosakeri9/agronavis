@@ -48,6 +48,28 @@ def test_diagnose_rejects_non_plant_above_085(
         client.app.dependency_overrides.clear()
 
 
+def test_diagnose_rejects_human_portrait_via_heuristic_or_split_clip(
+    client: TestClient, monkeypatch
+) -> None:
+    """Ensure human portraits cannot pass Stage 3 even when CLIP isn't loaded or splits probability."""
+    pipeline = CropDiseasePipeline()
+    monkeypatch.setattr(pipeline, "_ensure_clip", lambda: (None, None))
+    client.app.dependency_overrides[get_pipeline] = lambda: pipeline
+
+    try:
+        # Warm skin-toned portrait image (R=205, G=150, B=120)
+        resp = client.post(
+            "/api/diagnose",
+            files={"file": ("human.jpg", make_test_image_bytes((205, 150, 120)), "image/jpeg")},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["status"] == "rejected"
+        assert data["message"] == "No Crop Found"
+    finally:
+        client.app.dependency_overrides.clear()
+
+
 def test_diagnose_valid_leaf_224x224_and_resnet18_86_classes(
     client: TestClient, monkeypatch
 ) -> None:

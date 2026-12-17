@@ -64,11 +64,24 @@ function evaluateClientLeafHeuristic(data: Uint8ClampedArray) {
   let rSum = 0;
   let gSum = 0;
   let bSum = 0;
+  let greenPixels = 0;
+  let skinPixels = 0;
   const n = data.length / 4;
+
   for (let i = 0; i < data.length; i += 4) {
-    rSum += data[i];
-    gSum += data[i + 1];
-    bSum += data[i + 2];
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    rSum += r;
+    gSum += g;
+    bSum += b;
+
+    if (g > r * 0.96 && g > b * 1.04 && 2 * g - r - b > 12) {
+      greenPixels += 1;
+    }
+    if (r > 95 && g > 40 && b > 20 && r > g && r > b && r - g > 12 && r - b > 20) {
+      skinPixels += 1;
+    }
   }
   const rMean = rSum / n;
   const gMean = gSum / n;
@@ -80,15 +93,22 @@ function evaluateClientLeafHeuristic(data: Uint8ClampedArray) {
   }
   const avgDiff = varianceSum / n;
   const isFlatBlank = avgDiff < 8;
-  const hasPlantTint = gMean >= rMean * 0.78 && gMean >= bMean * 0.85;
+  const greenRatio = greenPixels / n;
+  const skinRatio = skinPixels / n;
 
   if (isFlatBlank) {
-    return { rejected: true, plantScore: 0.06, nonPlantMaxScore: 0.91 };
+    return { rejected: true, plantScore: 0.05, nonPlantMaxScore: 0.91 };
+  }
+  if (skinRatio > 0.12 && skinRatio > greenRatio * 1.5) {
+    return { rejected: true, plantScore: 0.06, nonPlantMaxScore: 0.90 };
+  }
+  if (greenRatio < 0.03) {
+    return { rejected: true, plantScore: 0.08, nonPlantMaxScore: 0.88 };
   }
   return {
     rejected: false,
-    plantScore: hasPlantTint ? 0.84 : 0.56,
-    nonPlantMaxScore: hasPlantTint ? 0.09 : 0.32,
+    plantScore: Number(Math.min(0.95, 0.55 + greenRatio * 0.6).toFixed(4)),
+    nonPlantMaxScore: 0.09,
   };
 }
 
@@ -118,7 +138,7 @@ export async function runOfflineOnnxDiagnosis(imageFile: File) {
         error_code: 'NO_CROP_FOUND',
         message: 'No Crop Found',
         detail:
-          'Offline client-side plant check flagged a blank/uniform non-plant frame (> 0.85 score). Full CLIP ViT-B/32 verification runs automatically when online.',
+          'Offline client-side plant check detected a non-plant frame (human portrait, object, or low foliage signature). Please capture a clear close-up of a crop leaf.',
         clip_check: {
           method: 'offline_client_heuristic',
           plant_score: heuristic.plantScore,
