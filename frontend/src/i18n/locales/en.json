@@ -13,7 +13,6 @@
     "chat": "Weather & AI",
     "community": "Community",
     "wiki": "Disease Wiki",
-    "about": "Synopsis Report",
     "login": "Sign In",
     "logout": "Sign Out"
   },
@@ -181,9 +180,5 @@
     "allCrops": "All 19 Crops",
     "healthyOnly": "Show Healthy Classes",
     "resultsCount": "Showing {{count}} of {{total}} classes"
-  },
-  "about": {
-    "title": "About & Academic Project Synopsis Report",
-    "subtitle": "Visvesvaraya Technological University (VTU) • BIET Davanagere • Dept. of AI & ML • Mini Project (BAIPRJ506)"
   }
 }

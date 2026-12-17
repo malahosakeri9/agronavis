@@ -8,7 +8,6 @@ import {
   BookOpen,
   Camera,
   CloudSun,
-  FileText,
   Home,
   Languages,
   LogIn,
@@ -30,7 +29,6 @@ const NAV_ITEMS = [
   { href: '/chat', key: 'nav.chat', icon: CloudSun },
   { href: '/community', key: 'nav.community', icon: Users },
   { href: '/wiki', key: 'nav.wiki', icon: BookOpen },
-  { href: '/about', key: 'nav.about', icon: FileText },
 ];
 
 export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
@@ -170,7 +168,7 @@ export function Navbar() {
           )}
         </div>
         <div className="flex items-center justify-around border-t border-agro-100 bg-agro-50/70 py-1 text-[10px] font-semibold text-agro-900">
-          {[NAV_ITEMS[5], NAV_ITEMS[6], NAV_ITEMS[7]].map(({ href, key }) => (
+          {[NAV_ITEMS[5], NAV_ITEMS[6]].map(({ href, key }) => (
             <Link
               key={href}
               href={href}
