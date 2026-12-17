@@ -1,0 +1,46 @@
+"""Weather and Gemini Agronomy Chatbot endpoints."""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.auth.jwt_middleware import AuthenticatedUser, get_optional_user
+from app.models.schemas import ChatRequest
+from app.services.gemini_service import generate_agronomy_chat_reply
+from app.services.weather_service import fetch_local_weather
+
+router = APIRouter(prefix="/api", tags=["weather-and-chat"])
+
+
+@router.get("/weather")
+async def get_weather(
+    lat: Optional[float] = Query(default=None, ge=-90, le=90),
+    lon: Optional[float] = Query(default=None, ge=-180, le=180),
+    district: Optional[str] = Query(default="Davanagere"),
+    state: Optional[str] = Query(default="Karnataka"),
+) -> dict:
+    try:
+        return await fetch_local_weather(lat=lat, lon=lon, district=district, state=state)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Weather fetch failed: {exc}") from exc
+
+
+@router.post("/chat")
+async def agronomy_chat(
+    payload: ChatRequest,
+    user: Optional[AuthenticatedUser] = Depends(get_optional_user),
+) -> dict:
+    try:
+        result = await generate_agronomy_chat_reply(
+            message=payload.message,
+            language=payload.language,
+            farm_context=payload.farm_context,
+            recent_scan=payload.recent_scan,
+            history=payload.history,
+        )
+        result["authenticated"] = user is not None
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Gemini proxy failed: {exc}") from exc

@@ -1,0 +1,47 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/.venv/
+backend/venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Next.js & PWA generated files
+frontend/.next/
+frontend/out/
+frontend/public/sw.js
+frontend/public/sw.js.map
+frontend/public/workbox-*.js
+frontend/public/workbox-*.js.map
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+backend/.env
+backend/.env.local
+*.pem
+*.key
+
+# Model checkpoints & cache (large training artifacts; exported ONNX is tracked or generated via export_onnx.py)
+backend/ml/checkpoints/*.pth
+backend/ml/checkpoints/*.pt
+.huggingface/
+
+# Testing & coverage
+coverage/
+frontend/coverage/
+htmlcov/
+.coverage
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-surface: #f7f5f2;
+  --text-primary: #1a381b;
+}
+
+html,
+body {
+  background-color: #f3f8f2;
+  color: #1a381b;
+  min-height: 100%;
+}
+
+/* Ensure Leaflet map controls stay neatly beneath sticky header */
+.leaflet-container {
+  z-index: 10 !important;
+  font-family: inherit;
+}

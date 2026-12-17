@@ -1,0 +1,25 @@
+{
+  "name": "AgroNavis — Crop Disease Detection & Farm Advisory",
+  "short_name": "AgroNavis",
+  "description": "Multilingual, offline-capable AI Crop Disease Detection, Soil & Fertilizer Calculator, Yield Estimator, and Precision Farm Advisory PWA (UN SDGs 2, 9, 12).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f8f2",
+  "theme_color": "#255524",
+  "orientation": "portrait-primary",
+  "categories": ["agriculture", "productivity", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

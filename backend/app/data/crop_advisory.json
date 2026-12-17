@@ -1,0 +1,182 @@
+[
+  {
+    "crop_name": "Rice (Paddy)",
+    "base_yield_t_ha": 4.2,
+    "target_n": 120.0,
+    "target_p": 60.0,
+    "target_k": 40.0,
+    "optimal_ph": [
+      5.5,
+      7.0
+    ],
+    "duration_days": 125
+  },
+  {
+    "crop_name": "Wheat",
+    "base_yield_t_ha": 3.8,
+    "target_n": 120.0,
+    "target_p": 60.0,
+    "target_k": 40.0,
+    "optimal_ph": [
+      6.0,
+      7.5
+    ],
+    "duration_days": 130
+  },
+  {
+    "crop_name": "Maize (Corn)",
+    "base_yield_t_ha": 4.5,
+    "target_n": 135.0,
+    "target_p": 65.0,
+    "target_k": 45.0,
+    "optimal_ph": [
+      5.8,
+      7.2
+    ],
+    "duration_days": 110
+  },
+  {
+    "crop_name": "Cotton",
+    "base_yield_t_ha": 2.2,
+    "target_n": 100.0,
+    "target_p": 50.0,
+    "target_k": 50.0,
+    "optimal_ph": [
+      6.0,
+      8.0
+    ],
+    "duration_days": 165
+  },
+  {
+    "crop_name": "Sugarcane",
+    "base_yield_t_ha": 78.0,
+    "target_n": 250.0,
+    "target_p": 115.0,
+    "target_k": 115.0,
+    "optimal_ph": [
+      6.0,
+      7.8
+    ],
+    "duration_days": 330
+  },
+  {
+    "crop_name": "Soybean",
+    "base_yield_t_ha": 1.8,
+    "target_n": 30.0,
+    "target_p": 60.0,
+    "target_k": 40.0,
+    "optimal_ph": [
+      6.0,
+      7.0
+    ],
+    "duration_days": 105
+  },
+  {
+    "crop_name": "Groundnut",
+    "base_yield_t_ha": 2.1,
+    "target_n": 25.0,
+    "target_p": 50.0,
+    "target_k": 45.0,
+    "optimal_ph": [
+      6.0,
+      7.2
+    ],
+    "duration_days": 115
+  },
+  {
+    "crop_name": "Potato",
+    "base_yield_t_ha": 24.0,
+    "target_n": 150.0,
+    "target_p": 80.0,
+    "target_k": 120.0,
+    "optimal_ph": [
+      5.2,
+      6.5
+    ],
+    "duration_days": 95
+  },
+  {
+    "crop_name": "Tomato",
+    "base_yield_t_ha": 28.0,
+    "target_n": 120.0,
+    "target_p": 80.0,
+    "target_k": 80.0,
+    "optimal_ph": [
+      6.0,
+      7.0
+    ],
+    "duration_days": 115
+  },
+  {
+    "crop_name": "Chili",
+    "base_yield_t_ha": 12.5,
+    "target_n": 100.0,
+    "target_p": 50.0,
+    "target_k": 50.0,
+    "optimal_ph": [
+      6.0,
+      7.0
+    ],
+    "duration_days": 140
+  },
+  {
+    "crop_name": "Onion",
+    "base_yield_t_ha": 22.0,
+    "target_n": 100.0,
+    "target_p": 50.0,
+    "target_k": 50.0,
+    "optimal_ph": [
+      6.0,
+      7.2
+    ],
+    "duration_days": 120
+  },
+  {
+    "crop_name": "Mustard",
+    "base_yield_t_ha": 1.6,
+    "target_n": 80.0,
+    "target_p": 40.0,
+    "target_k": 40.0,
+    "optimal_ph": [
+      6.0,
+      7.5
+    ],
+    "duration_days": 115
+  },
+  {
+    "crop_name": "Chickpea (Gram)",
+    "base_yield_t_ha": 1.5,
+    "target_n": 20.0,
+    "target_p": 40.0,
+    "target_k": 20.0,
+    "optimal_ph": [
+      6.0,
+      7.8
+    ],
+    "duration_days": 110
+  },
+  {
+    "crop_name": "Pigeon Pea (Tur)",
+    "base_yield_t_ha": 1.4,
+    "target_n": 25.0,
+    "target_p": 50.0,
+    "target_k": 25.0,
+    "optimal_ph": [
+      6.0,
+      7.5
+    ],
+    "duration_days": 160
+  },
+  {
+    "crop_name": "Banana",
+    "base_yield_t_ha": 45.0,
+    "target_n": 200.0,
+    "target_p": 60.0,
+    "target_k": 250.0,
+    "optimal_ph": [
+      6.0,
+      7.5
+    ],
+    "duration_days": 320
+  }
+]

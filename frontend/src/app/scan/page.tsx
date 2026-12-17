@@ -1,0 +1,437 @@
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  Cpu,
+  History,
+  ShieldAlert,
+  Sparkles,
+  Upload,
+  Wifi,
+  WifiOff,
+  XCircle,
+} from 'lucide-react';
+import { useApp } from '@/components/providers/AppProviders';
+import { apiFetch } from '@/lib/apiClient';
+import { runOfflineOnnxDiagnosis } from '@/lib/onnxInference';
+import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
+import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
+
+interface DiagnosisResponse {
+  status: 'diagnosed' | 'rejected';
+  error_code?: string;
+  message: string;
+  detail?: string;
+  inference_mode: 'online' | 'offline_onnx';
+  clip_check?: {
+    method: string;
+    plant_score: number;
+    non_plant_max_score: number;
+    rejected: boolean;
+  };
+  preprocessing?: {
+    target_size: number[];
+    mean: number[];
+    std: number[];
+    tensor_shape: number[];
+  };
+  prediction?: {
+    class_index: number;
+    class_key: string;
+    crop_name: string;
+    disease_name: string;
+    is_healthy: boolean;
+    severity: string;
+    pathogen_type: string;
+    confidence: number;
+    low_confidence_warning: boolean;
+    confidence_notice: string;
+    top_predictions: {
+      class_key: string;
+      crop_name: string;
+      disease_name: string;
+      confidence: number;
+    }[];
+  };
+  advisory?: {
+    symptoms: string;
+    treatment: string;
+    prevention: string;
+    organic_remedy: string;
+    chemical_remedy: string;
+    disclaimer: string;
+  };
+}
+
+export default function CropScanPage() {
+  const { t } = useTranslation();
+  const { isOnline, refreshPendingCount } = useApp();
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [result, setResult] = useState<DiagnosisResponse | null>(null);
+  const [history, setHistory] = useState<QueuedScan[]>([]);
+
+  useEffect(() => {
+    void offlineStorage.getScanHistory().then(setHistory);
+  }, []);
+
+  const handleSelectFile = (file?: File | null) => {
+    if (!file) return;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+    setResult(null);
+    setErrorMsg(null);
+  };
+
+  const handleDiagnose = async () => {
+    if (!selectedFile) return;
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      let diagnosis: DiagnosisResponse;
+
+      if (isOnline) {
+        try {
+          const form = new FormData();
+          form.append('file', selectedFile);
+          diagnosis = await apiFetch<DiagnosisResponse>('/api/diagnose', {
+            method: 'POST',
+            body: form,
+          });
+        } catch {
+          // Graceful automatic fallback to browser ONNX Runtime Web if backend unreachable
+          diagnosis = await runOfflineOnnxDiagnosis(selectedFile);
+        }
+      } else {
+        diagnosis = await runOfflineOnnxDiagnosis(selectedFile);
+      }
+
+      setResult(diagnosis);
+
+      if (diagnosis.status === 'diagnosed' && diagnosis.prediction && diagnosis.advisory) {
+        const record: QueuedScan = {
+          client_scan_id: `scan-${Date.now()}`,
+          crop_name: diagnosis.prediction.crop_name,
+          disease_name: diagnosis.prediction.disease_name,
+          class_key: diagnosis.prediction.class_key,
+          confidence: diagnosis.prediction.confidence,
+          low_confidence_warning: diagnosis.prediction.low_confidence_warning,
+          inference_mode: diagnosis.inference_mode,
+          clip_plant_score: diagnosis.clip_check?.plant_score,
+          treatment_summary: diagnosis.advisory.treatment,
+          created_at: new Date().toISOString(),
+          synced: diagnosis.inference_mode === 'online',
+        };
+        await offlineStorage.addScanToHistory(record);
+        if (diagnosis.inference_mode === 'offline_onnx' || !isOnline) {
+          await offlineStorage.queuePendingScan(record);
+          await refreshPendingCount();
+        }
+        const updated = await offlineStorage.getScanHistory();
+        setHistory(updated);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to analyze leaf image.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const stages = [
+    { key: 'stage1', done: Boolean(selectedFile) },
+    { key: 'stage2', done: Boolean(selectedFile) },
+    { key: 'stage3', done: Boolean(result) },
+    { key: 'stage4', done: result?.status === 'diagnosed' },
+    { key: 'stage5', done: result?.status === 'diagnosed' },
+    { key: 'stage6', done: result?.status === 'diagnosed' },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-agro-900">{t('scan.title')}</h1>
+          <p className="text-sm text-earth-700">{t('scan.subtitle')}</p>
+        </div>
+        <span
+          className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold border ${
+            isOnline
+              ? 'bg-agro-100 text-agro-900 border-agro-300'
+              : 'bg-amber-100 text-amber-900 border-amber-300'
+          }`}
+        >
+          {isOnline ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
+          {isOnline ? t('scan.modeOnline') : t('scan.modeOffline')}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left: Capture + 6-Stage Checklist */}
+        <div className="lg:col-span-5 space-y-5">
+          <div className="rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-4">
+            <h2 className="text-base font-bold text-agro-900">{t('scan.captureTitle')}</h2>
+
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => handleSelectFile(e.target.files?.[0])}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => handleSelectFile(e.target.files?.[0])}
+            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-agro-300 bg-agro-50 py-3.5 px-3 text-xs font-bold text-agro-900 hover:bg-agro-100 transition"
+              >
+                <Camera className="h-4 w-4 text-agro-700" />
+                <span>{t('scan.cameraBtn')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-agro-300 bg-agro-50 py-3.5 px-3 text-xs font-bold text-agro-900 hover:bg-agro-100 transition"
+              >
+                <Upload className="h-4 w-4 text-agro-700" />
+                <span>{t('scan.uploadBtn')}</span>
+              </button>
+            </div>
+
+            {previewUrl ? (
+              <div className="overflow-hidden rounded-2xl border border-agro-200 bg-black/5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewUrl}
+                  alt="Selected crop leaf preview"
+                  className="max-h-64 w-full object-contain"
+                />
+              </div>
+            ) : (
+              <div className="flex h-44 items-center justify-center rounded-2xl bg-earth-50 border border-earth-200 text-xs text-earth-700 px-6 text-center">
+                Select or capture a close-up photo of a crop leaf in daylight for 6-stage analysis.
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={!selectedFile || loading}
+              onClick={() => void handleDiagnose()}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-agro-700 py-3.5 text-sm font-bold text-white shadow hover:bg-agro-800 disabled:opacity-50 transition"
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>{loading ? t('scan.analyzing') : t('scan.analyzeBtn')}</span>
+            </button>
+
+            {errorMsg && (
+              <p className="rounded-xl bg-red-50 border border-red-200 p-3 text-xs font-semibold text-red-800">
+                {errorMsg}
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-3">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-agro-900">
+              <Cpu className="h-4 w-4 text-agro-700" />
+              {t('scan.stagesTitle')}
+            </h3>
+            <ul className="space-y-2 text-xs">
+              {stages.map((st) => {
+                const rejectedStage3 = st.key === 'stage3' && result?.status === 'rejected';
+                return (
+                  <li
+                    key={st.key}
+                    className={`flex items-center justify-between rounded-xl px-3 py-2 border ${
+                      rejectedStage3
+                        ? 'bg-red-50 border-red-200 text-red-900'
+                        : st.done
+                        ? 'bg-agro-50 border-agro-200 text-agro-900'
+                        : 'bg-earth-50 border-earth-100 text-earth-700'
+                    }`}
+                  >
+                    <span className="font-semibold">{t(`scan.${st.key}`)}</span>
+                    {rejectedStage3 ? (
+                      <XCircle className="h-4 w-4 text-red-600" />
+                    ) : st.done ? (
+                      <CheckCircle2 className="h-4 w-4 text-agro-700" />
+                    ) : (
+                      <span className="h-2.5 w-2.5 rounded-full bg-earth-200" />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+
+        {/* Right: Results + Recent History */}
+        <div className="lg:col-span-7 space-y-5">
+          {result?.status === 'rejected' && (
+            <div className="rounded-3xl border-2 border-red-300 bg-red-50 p-6 shadow-sm space-y-3">
+              <div className="flex items-center gap-3 text-red-900">
+                <ShieldAlert className="h-7 w-7 text-red-600 shrink-0" />
+                <div>
+                  <h2 className="text-lg font-extrabold">{t('scan.noCropFound')}</h2>
+                  <p className="text-xs font-semibold text-red-700">
+                    Stage 3 Non-Plant Score:{' '}
+                    {((result.clip_check?.non_plant_max_score ?? 0.9) * 100).toFixed(1)}% (&gt; 85%)
+                  </p>
+                </div>
+              </div>
+              <p className="text-sm text-red-900">{result.detail || t('scan.noCropDetail')}</p>
+            </div>
+          )}
+
+          {result?.status === 'diagnosed' && result.prediction && result.advisory && (
+            <div className="rounded-3xl border border-agro-200 bg-white p-6 shadow-sm space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-agro-100 pb-4">
+                <div>
+                  <span className="inline-block rounded-full bg-agro-100 px-3 py-1 text-xs font-bold text-agro-900">
+                    {result.prediction.crop_name} • {result.prediction.pathogen_type}
+                  </span>
+                  <h2 className="mt-2 text-2xl font-extrabold text-agro-900">
+                    {result.prediction.disease_name}
+                  </h2>
+                  <p className="text-xs text-earth-700">
+                    Mode: {result.inference_mode === 'online' ? 'Cloud FastAPI' : 'Offline ONNX WASM'} •
+                    Input Tensor: 1×3×224×224 (ImageNet normalized)
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs font-bold uppercase text-earth-700">Confidence</p>
+                  <p className="text-3xl font-extrabold text-agro-800">
+                    {(result.prediction.confidence * 100).toFixed(1)}%
+                  </p>
+                  <span className="inline-block rounded-md bg-earth-100 px-2 py-0.5 text-[11px] font-bold text-earth-800">
+                    Severity: {result.prediction.severity}
+                  </span>
+                </div>
+              </div>
+
+              {result.prediction.low_confidence_warning && (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex items-start gap-3">
+                  <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
+                  <div className="text-xs space-y-1 text-amber-950">
+                    <p className="font-extrabold">{t('scan.lowConfidenceTitle')}</p>
+                    <p>{result.prediction.confidence_notice || t('scan.lowConfidenceBody')}</p>
+                  </div>
+                </div>
+              )}
+
+              {result.inference_mode === 'offline_onnx' && (
+                <p className="rounded-xl bg-agro-50 border border-agro-200 px-3 py-2 text-xs font-semibold text-agro-900">
+                  {t('scan.queuedOffline')}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div className="rounded-2xl bg-agro-50 p-4 space-y-1">
+                  <p className="font-extrabold text-agro-900">{t('scan.symptoms')}</p>
+                  <p className="text-earth-800 leading-relaxed">{result.advisory.symptoms}</p>
+                </div>
+                <div className="rounded-2xl bg-agro-50 p-4 space-y-1">
+                  <p className="font-extrabold text-agro-900">{t('scan.treatment')}</p>
+                  <p className="text-earth-800 leading-relaxed">{result.advisory.treatment}</p>
+                </div>
+                <div className="rounded-2xl bg-earth-50 p-4 space-y-1">
+                  <p className="font-extrabold text-agro-900">{t('scan.organic')}</p>
+                  <p className="text-earth-800 leading-relaxed">{result.advisory.organic_remedy}</p>
+                </div>
+                <div className="rounded-2xl bg-earth-50 p-4 space-y-1">
+                  <p className="font-extrabold text-agro-900">{t('scan.chemical')}</p>
+                  <p className="text-earth-800 leading-relaxed">{result.advisory.chemical_remedy}</p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-agro-100 bg-agro-50/50 p-4 text-xs space-y-2">
+                <p className="font-bold text-agro-900">{t('scan.prevention')}</p>
+                <p className="text-earth-800">{result.advisory.prevention}</p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-earth-800">{t('scan.top3')}</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {result.prediction.top_predictions.map((tp) => (
+                    <div
+                      key={tp.class_key}
+                      className="rounded-xl border border-agro-200 bg-agro-50 px-3 py-2 text-xs"
+                    >
+                      <p className="font-bold text-agro-900 truncate">{tp.crop_name}</p>
+                      <p className="text-earth-700 truncate">{tp.disease_name}</p>
+                      <p className="font-extrabold text-agro-700 mt-0.5">
+                        {(tp.confidence * 100).toFixed(1)}%
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Offline/Local Scan History */}
+          <div className="rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-3">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-agro-900">
+              <History className="h-4 w-4 text-agro-700" />
+              Scan History (IndexedDB Cached)
+            </h3>
+            {history.length === 0 ? (
+              <p className="text-xs text-earth-700">No scans recorded on this device yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {history.slice(0, 6).map((item) => (
+                  <div
+                    key={item.client_scan_id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-earth-50 px-3 py-2.5 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-agro-900">
+                        {item.crop_name} — {item.disease_name}
+                      </p>
+                      <p className="text-[11px] text-earth-700">
+                        {new Date(item.created_at).toLocaleString()} • {item.inference_mode}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-white px-2.5 py-0.5 font-bold text-agro-800 border border-agro-200">
+                        {(item.confidence * 100).toFixed(1)}%
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          item.synced ? 'bg-agro-100 text-agro-800' : 'bg-amber-100 text-amber-900'
+                        }`}
+                      >
+                        {item.synced ? 'Synced' : 'Queued'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <DisclaimerBanner compact />
+        </div>
+      </div>
+    </div>
+  );
+}
