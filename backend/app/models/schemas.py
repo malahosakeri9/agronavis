@@ -137,6 +137,8 @@ class ChatRequest(BaseModel):
     language: Literal["en", "hi", "bn"] = "en"
     farm_context: Optional[dict[str, Any]] = None
     recent_scan: Optional[dict[str, Any]] = None
+    image_base64: Optional[str] = None
+    image_mime_type: Optional[str] = "image/jpeg"
     history: list[ChatMessage] = Field(default_factory=list)
 
 
