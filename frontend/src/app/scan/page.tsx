@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
@@ -8,6 +9,7 @@ import {
   CheckCircle2,
   Cpu,
   History,
+  Mic,
   ShieldAlert,
   Sparkles,
   Upload,
@@ -20,6 +22,7 @@ import { apiFetch } from '@/lib/apiClient';
 import { runOfflineOnnxDiagnosis } from '@/lib/onnxInference';
 import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
 import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
+import { SpeakButton } from '@/components/common/SpeakButton';
 import {
   localizeCrop,
   localizeDisease,
@@ -295,26 +298,32 @@ export default function CropScanPage() {
         <div className="lg:col-span-7 space-y-5">
           {result?.status === 'rejected' && (
             <div className="rounded-3xl border-2 border-red-300 bg-red-50 p-6 shadow-sm space-y-3">
-              <div className="flex items-center gap-3 text-red-900">
-                <ShieldAlert className="h-7 w-7 text-red-600 shrink-0" />
-                <div>
-                  <h2 className="text-lg font-extrabold">{t('scan.noCropFound')}</h2>
-                  <p className="text-xs font-semibold text-red-700">
-                    {t('scan.stage3Score', {
-                      score: (
-                        Math.max(
-                          result.clip_check?.non_plant_max_score ?? 0.9,
-                          result.clip_check?.non_plant_total_score ?? 0
-                        ) * 100
-                      ).toFixed(1),
-                    })}{' '}
-                    (
-                    {result.clip_check?.method === 'clip_vit_b32'
-                      ? t('scan.clipMethod')
-                      : t('scan.offlineMethod')}
-                    )
-                  </p>
+              <div className="flex items-center justify-between gap-2 text-red-900">
+                <div className="flex items-center gap-3">
+                  <ShieldAlert className="h-7 w-7 text-red-600 shrink-0" />
+                  <div>
+                    <h2 className="text-lg font-extrabold">{t('scan.noCropFound')}</h2>
+                    <p className="text-xs font-semibold text-red-700">
+                      {t('scan.stage3Score', {
+                        score: (
+                          Math.max(
+                            result.clip_check?.non_plant_max_score ?? 0.9,
+                            result.clip_check?.non_plant_total_score ?? 0
+                          ) * 100
+                        ).toFixed(1),
+                      })}{' '}
+                      (
+                      {result.clip_check?.method === 'clip_vit_b32'
+                        ? t('scan.clipMethod')
+                        : t('scan.offlineMethod')}
+                      )
+                    </p>
+                  </div>
                 </div>
+                <SpeakButton
+                  text={`${t('scan.noCropFound')}. ${t('scan.noCropDetail')}`}
+                  label={t('voice.listen')}
+                />
               </div>
               <p className="text-sm text-red-900">{result.detail || t('scan.noCropDetail')}</p>
             </div>
@@ -404,6 +413,46 @@ export default function CropScanPage() {
 
                 return (
                   <>
+                    <div
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 ${
+                        result.prediction.is_healthy
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                          : 'border-amber-300 bg-amber-50 text-amber-950'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 text-sm font-extrabold">
+                        <span
+                          className={`h-3.5 w-3.5 rounded-full shrink-0 ${
+                            result.prediction.is_healthy ? 'bg-emerald-600' : 'bg-red-600'
+                          }`}
+                        />
+                        <span>
+                          {result.prediction.is_healthy
+                            ? t('voice.healthSafe')
+                            : t('voice.healthAction')}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <SpeakButton
+                          text={`${localizeCrop(result.prediction.crop_name, t)}. ${localizeDisease(
+                            result.prediction.disease_name,
+                            t
+                          )}. ${t('scan.symptoms')}: ${symptomsText}. ${t('scan.treatment')}: ${treatmentText}. ${t(
+                            'scan.organic'
+                          )}: ${organicText}`}
+                          label={t('voice.listenAdvice')}
+                          size="md"
+                        />
+                        <Link
+                          href="/chat"
+                          className="inline-flex items-center gap-1.5 rounded-2xl bg-agro-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-agro-800 shadow-sm"
+                        >
+                          <Mic className="h-4 w-4" />
+                          <span>{t('voice.askAiHelp')}</span>
+                        </Link>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                       <div className="rounded-2xl bg-agro-50 p-4 space-y-1">
                         <p className="font-extrabold text-agro-900">{t('scan.symptoms')}</p>

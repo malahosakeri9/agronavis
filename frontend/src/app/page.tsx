@@ -8,15 +8,19 @@ import {
   CloudSun,
   Leaf,
   Map as MapIcon,
+  Mic,
+  Package,
   ShieldCheck,
   Sprout,
   TrendingUp,
 } from 'lucide-react';
 import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
+import { SpeakButton } from '@/components/common/SpeakButton';
 import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
 import { apiFetch } from '@/lib/apiClient';
 import { useApp } from '@/components/providers/AppProviders';
 import {
+  getWeatherSafetyBadge,
   localizeCrop,
   localizeDisease,
   localizeDistrict,
@@ -83,6 +87,49 @@ export default function DashboardPage() {
       : weather.farming_tips?.[0] || ''
     : '';
 
+  const weatherBadge = weather ? getWeatherSafetyBadge(weather) : null;
+  const weatherSpeech = weather
+    ? `${localizedWeatherLocation}. ${weather.temperature_c}°C, ${localizeWeatherCondition(
+        weather.condition,
+        t
+      )}. ${weatherBadge ? t(`voice.${weatherBadge.key}`) : ''}. ${primaryWeatherTip}`
+    : '';
+
+  const easyTiles = [
+    {
+      href: '/scan',
+      title: t('voice.step1Title'),
+      desc: t('voice.step1Desc'),
+      icon: Camera,
+      iconBg: 'bg-agro-700 text-white',
+      cardBg: 'border-agro-300 bg-white hover:border-agro-600',
+    },
+    {
+      href: '/advisory',
+      title: t('voice.step2Title'),
+      desc: t('voice.step2Desc'),
+      icon: Package,
+      iconBg: 'bg-harvest-500 text-earth-900',
+      cardBg: 'border-harvest-300 bg-white hover:border-harvest-600',
+    },
+    {
+      href: '/chat',
+      title: t('voice.step3Title'),
+      desc: t('voice.step3Desc'),
+      icon: Mic,
+      iconBg: 'bg-sky-600 text-white',
+      cardBg: 'border-sky-200 bg-white hover:border-sky-500',
+    },
+    {
+      href: '/farms',
+      title: t('voice.step4Title'),
+      desc: t('voice.step4Desc'),
+      icon: MapIcon,
+      iconBg: 'bg-earth-700 text-white',
+      cardBg: 'border-earth-200 bg-white hover:border-earth-500',
+    },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Hero Section */}
@@ -98,7 +145,7 @@ export default function DashboardPage() {
           <p className="text-sm sm:text-base text-agro-100 leading-relaxed">
             {t('dashboard.heroDesc')}
           </p>
-          <div className="flex flex-wrap gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-3 pt-2">
             <Link
               href="/scan"
               className="inline-flex items-center gap-2 rounded-xl bg-harvest-400 px-5 py-3 text-sm font-bold text-earth-900 shadow hover:bg-harvest-300 transition"
@@ -120,7 +167,43 @@ export default function DashboardPage() {
               <MapIcon className="h-4 w-4" />
               {t('dashboard.ctaFarms')}
             </Link>
+            <SpeakButton
+              text={t('voice.welcomeGuideSpeech')}
+              label={t('voice.welcomeGuideBtn')}
+              size="md"
+              className="border-white/40 bg-white text-agro-900"
+            />
           </div>
+        </div>
+      </section>
+
+      {/* Simple Picture & Voice Quick-Start Tiles for All Farmers */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-extrabold text-agro-900">{t('voice.easyTitle')}</h2>
+          <SpeakButton text={t('voice.welcomeGuideSpeech')} label={t('voice.welcomeGuideBtn')} />
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {easyTiles.map(({ href, title, desc, icon: TileIcon, iconBg, cardBg }) => (
+            <Link
+              key={href}
+              href={href}
+              className={`group flex flex-col justify-between rounded-3xl border-2 p-4 shadow-sm transition ${cardBg}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div
+                  className={`flex h-12 w-12 items-center justify-center rounded-2xl shadow-sm ${iconBg}`}
+                >
+                  <TileIcon className="h-6 w-6" />
+                </div>
+                <SpeakButton text={`${title}. ${desc}`} size="xs" />
+              </div>
+              <div className="mt-3">
+                <p className="text-sm font-extrabold text-agro-900">{title}</p>
+                <p className="text-xs text-earth-700 mt-0.5">{desc}</p>
+              </div>
+            </Link>
+          ))}
         </div>
       </section>
 
@@ -161,6 +244,31 @@ export default function DashboardPage() {
               <p className="text-xs font-medium text-earth-700">
                 {localizeWeatherCondition(weather.condition, t)} • {t('dashboard.humidityLabel')} {weather.humidity_pct}%
               </p>
+              {weatherBadge && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                      weatherBadge.tone === 'danger'
+                        ? 'bg-red-100 text-red-900'
+                        : weatherBadge.tone === 'warn'
+                          ? 'bg-amber-100 text-amber-900'
+                          : 'bg-emerald-100 text-emerald-900'
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        weatherBadge.tone === 'danger'
+                          ? 'bg-red-600'
+                          : weatherBadge.tone === 'warn'
+                            ? 'bg-amber-600'
+                            : 'bg-emerald-600'
+                      }`}
+                    />
+                    {t(`voice.${weatherBadge.key}`)}
+                  </span>
+                  <SpeakButton text={weatherSpeech} size="xs" />
+                </div>
+              )}
               {primaryWeatherTip && (
                 <p className="rounded-xl bg-agro-50 p-3 text-xs text-agro-900 border border-agro-100">
                   {primaryWeatherTip}

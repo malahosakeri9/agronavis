@@ -19,8 +19,12 @@ describe('AdvisoryPage (162 districts, Urea/SSP/MOP & 15-crop yield)', () => {
 
     const stateSelect = screen.getByLabelText(/Select State/i);
     fireEvent.change(stateSelect, { target: { value: 'Punjab' } });
-    const areaInput = screen.getByLabelText(/Field Area/i);
+    const areaInput = screen.getByLabelText(/Field Area/i) as HTMLInputElement;
     fireEvent.change(areaInput, { target: { value: '2' } });
+    fireEvent.click(screen.getByLabelText(/Increase field size/i));
+    expect(areaInput.value).toBe('2.5');
+    fireEvent.click(screen.getByLabelText(/Decrease field size/i));
+    expect(areaInput.value).toBe('2');
 
     expect(screen.getAllByText(/Ludhiana|Amritsar/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/tonnes/i).length).toBeGreaterThan(0);

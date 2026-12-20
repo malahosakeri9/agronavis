@@ -38,6 +38,7 @@ describe('LanguageSwitcher (7 Indian languages) & Dashboard cleanup', () => {
   });
 
   it('renders Dashboard without UN SDG blocks and translates dashboard hero text', () => {
+    window.localStorage.clear();
     render(
       <AppProviders>
         <Navbar />
@@ -45,9 +46,16 @@ describe('LanguageSwitcher (7 Indian languages) & Dashboard cleanup', () => {
       </AppProviders>
     );
 
-    expect(screen.queryByText(/UN SDG/i)).not.toBeInTheDocument();
     const select = screen.getByLabelText('Language switcher') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'en' } });
+
+    expect(screen.queryByText(/UN SDG/i)).not.toBeInTheDocument();
+    const guideBtn = screen.getAllByRole('button', { name: /Listen: How to Use This App/i })[0];
+    expect(guideBtn).toBeInTheDocument();
+    fireEvent.click(guideBtn);
+
     fireEvent.change(select, { target: { value: 'kn' } });
     expect(screen.getAllByText('ಬೆಳೆ ಸ್ಕ್ಯಾನ್').length).toBeGreaterThan(0);
+    expect(screen.getByText('ಸುಲಭ ಚಿತ್ರ ಮತ್ತು ಧ್ವನಿ ಮಾರ್ಗದರ್ಶಿ')).toBeInTheDocument();
   });
 });

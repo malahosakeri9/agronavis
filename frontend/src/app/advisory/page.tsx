@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Calculator, FlaskConical, Sprout, TrendingUp } from 'lucide-react';
+import { Calculator, FlaskConical, Minus, Package, Plus, Sprout, TrendingUp } from 'lucide-react';
 import soilDistrictsRaw from '@/data/district_soil.json';
 import cropAdvisoryRaw from '@/data/crop_advisory.json';
 import {
@@ -14,8 +14,10 @@ import {
 import { offlineStorage } from '@/lib/offlineStorage';
 import { FertilizerBagChart, SoilNpkChart } from '@/components/charts/AdvisoryCharts';
 import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
+import { SpeakButton } from '@/components/common/SpeakButton';
 import { useApp } from '@/components/providers/AppProviders';
 import {
+  getSoilStatusDotClass,
   localizeCrop,
   localizeDistrict,
   localizeSoilType,
@@ -159,15 +161,33 @@ export default function AdvisoryPage() {
             <label htmlFor="area-input" className="block text-xs font-bold text-earth-800 mb-1">
               {t('advisory.fieldAreaHa')}
             </label>
-            <input
-              id="area-input"
-              type="number"
-              step="0.1"
-              min="0.1"
-              value={areaHa}
-              onChange={(e) => setAreaHa(Number(e.target.value))}
-              className="w-full rounded-xl border border-agro-200 px-3 py-2.5 text-sm font-semibold"
-            />
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label={t('voice.decreaseArea')}
+                onClick={() => setAreaHa((prev) => Math.max(0.5, Number((prev - 0.5).toFixed(1))))}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-agro-300 bg-agro-50 text-agro-900 hover:bg-agro-100"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <input
+                id="area-input"
+                type="number"
+                step="0.1"
+                min="0.1"
+                value={areaHa}
+                onChange={(e) => setAreaHa(Number(e.target.value))}
+                className="w-full rounded-xl border border-agro-200 px-3 py-2 text-center text-sm font-bold"
+              />
+              <button
+                type="button"
+                aria-label={t('voice.increaseArea')}
+                onClick={() => setAreaHa((prev) => Number(((Number(prev) || 0) + 0.5).toFixed(1)))}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-agro-300 bg-agro-50 text-agro-900 hover:bg-agro-100"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -189,7 +209,8 @@ export default function AdvisoryPage() {
               <p className="text-lg font-extrabold text-agro-900">
                 {activeSoil.nitrogen_kg_ha} {t('common.kgHa')}
               </p>
-              <span className="font-semibold text-agro-700">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-agro-700">
+                <span className={`h-2.5 w-2.5 rounded-full ${getSoilStatusDotClass(activeSoil.n_status)}`} />
                 {t(`advisory.soilStatuses.${activeSoil.n_status}`, {
                   defaultValue: activeSoil.n_status,
                 })}
@@ -200,7 +221,8 @@ export default function AdvisoryPage() {
               <p className="text-lg font-extrabold text-agro-900">
                 {activeSoil.phosphorus_kg_ha} {t('common.kgHa')}
               </p>
-              <span className="font-semibold text-agro-700">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-agro-700">
+                <span className={`h-2.5 w-2.5 rounded-full ${getSoilStatusDotClass(activeSoil.p_status)}`} />
                 {t(`advisory.soilStatuses.${activeSoil.p_status}`, {
                   defaultValue: activeSoil.p_status,
                 })}
@@ -211,7 +233,8 @@ export default function AdvisoryPage() {
               <p className="text-lg font-extrabold text-agro-900">
                 {activeSoil.potassium_kg_ha} {t('common.kgHa')}
               </p>
-              <span className="font-semibold text-agro-700">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-agro-700">
+                <span className={`h-2.5 w-2.5 rounded-full ${getSoilStatusDotClass(activeSoil.k_status)}`} />
                 {t(`advisory.soilStatuses.${activeSoil.k_status}`, {
                   defaultValue: activeSoil.k_status,
                 })}
@@ -220,7 +243,8 @@ export default function AdvisoryPage() {
             <div className="rounded-xl bg-harvest-50 p-3">
               <p className="text-earth-700">{t('advisory.soilPh')}</p>
               <p className="text-lg font-extrabold text-earth-900">{activeSoil.ph}</p>
-              <span className="font-semibold text-harvest-700">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-harvest-700">
+                <span className={`h-2.5 w-2.5 rounded-full ${getSoilStatusDotClass(activeSoil.ph_status)}`} />
                 {t(`advisory.soilStatuses.${activeSoil.ph_status}`, {
                   defaultValue: activeSoil.ph_status,
                 })}
@@ -230,14 +254,32 @@ export default function AdvisoryPage() {
         </div>
 
         <div className="rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-3">
-          <h2 className="flex items-center gap-2 text-base font-bold text-agro-900">
-            <Calculator className="h-5 w-5 text-agro-700" />
-            {t('advisory.fertilizerTitle')}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-bold text-agro-900">
+              <Calculator className="h-5 w-5 text-agro-700" />
+              {t('advisory.fertilizerTitle')}
+            </h2>
+            <SpeakButton
+              text={`${localizeCrop(activeCrop.crop_name, t)}, ${safeArea} ${t('common.ha')}. ${t(
+                'advisory.urea'
+              )}: ${fertilizer.ureaKg} ${t('common.kg')}, ${fertilizer.ureaBags} ${t(
+                'advisory.bags'
+              )}. ${t('advisory.ssp')}: ${fertilizer.sspKg} ${t('common.kg')}, ${
+                fertilizer.sspBags
+              } ${t('advisory.bags')}. ${t('advisory.mop')}: ${fertilizer.mopKg} ${t(
+                'common.kg'
+              )}, ${fertilizer.mopBags} ${t('advisory.bags')}.`}
+              label={t('voice.listenAdvice')}
+              size="xs"
+            />
+          </div>
           <div className="space-y-2.5 text-xs">
             <div className="flex items-center justify-between rounded-xl bg-agro-50 p-3">
               <div>
-                <p className="font-bold text-agro-900">{t('advisory.urea')}</p>
+                <p className="font-bold text-agro-900 flex items-center gap-1.5">
+                  <Package className="h-3.5 w-3.5 text-agro-700" />
+                  {t('advisory.urea')}
+                </p>
                 <p className="text-earth-700">{t('advisory.ureaSplit')}</p>
               </div>
               <div className="text-right">
@@ -252,7 +294,10 @@ export default function AdvisoryPage() {
 
             <div className="flex items-center justify-between rounded-xl bg-harvest-50 p-3">
               <div>
-                <p className="font-bold text-earth-900">{t('advisory.ssp')}</p>
+                <p className="font-bold text-earth-900 flex items-center gap-1.5">
+                  <Package className="h-3.5 w-3.5 text-harvest-700" />
+                  {t('advisory.ssp')}
+                </p>
                 <p className="text-earth-700">{t('advisory.sspSplit')}</p>
               </div>
               <div className="text-right">
@@ -267,7 +312,10 @@ export default function AdvisoryPage() {
 
             <div className="flex items-center justify-between rounded-xl bg-earth-50 p-3">
               <div>
-                <p className="font-bold text-earth-900">{t('advisory.mop')}</p>
+                <p className="font-bold text-earth-900 flex items-center gap-1.5">
+                  <Package className="h-3.5 w-3.5 text-earth-700" />
+                  {t('advisory.mop')}
+                </p>
                 <p className="text-earth-700">{t('advisory.mopSplit')}</p>
               </div>
               <div className="text-right">
@@ -283,10 +331,21 @@ export default function AdvisoryPage() {
         </div>
 
         <div className="rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-3">
-          <h2 className="flex items-center gap-2 text-base font-bold text-agro-900">
-            <TrendingUp className="h-5 w-5 text-agro-700" />
-            {t('advisory.yieldTitle')}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-bold text-agro-900">
+              <TrendingUp className="h-5 w-5 text-agro-700" />
+              {t('advisory.yieldTitle')}
+            </h2>
+            <SpeakButton
+              text={`${t('advisory.yieldTitle')}: ${localizeCrop(
+                activeCrop.crop_name,
+                t
+              )}, ${safeArea} ${t('common.ha')}, ${yieldEst.estimatedTonnes} ${t(
+                'common.tonnes'
+              )}, ${yieldEst.estimatedQuintals} ${t('common.quintals')}.`}
+              size="xs"
+            />
+          </div>
           <div className="rounded-2xl bg-agro-700 p-4 text-white">
             <p className="text-xs text-agro-100">
               {localizeCrop(activeCrop.crop_name, t)} • {safeArea} {t('common.ha')}

@@ -38,6 +38,37 @@ export function localizeWeatherCondition(condition: string, t: TFunction): strin
   return t(`chat.weatherConditions.${condition}`, { defaultValue: condition });
 }
 
+export function getWeatherSafetyBadge(weather: {
+  tip_keys?: string[];
+  humidity_pct?: number;
+  wind_speed_mps?: number;
+  condition?: string;
+}): { key: 'avoidSpray' | 'checkLeavesRisk' | 'safeToSpray'; tone: 'danger' | 'warn' | 'safe' } {
+  const tips = weather.tip_keys || [];
+  const cond = (weather.condition || '').toLowerCase();
+  if (
+    tips.includes('rain_spray') ||
+    tips.includes('windy') ||
+    cond.includes('rain') ||
+    cond.includes('storm') ||
+    cond.includes('drizzle') ||
+    (weather.wind_speed_mps ?? 0) >= 6.0
+  ) {
+    return { key: 'avoidSpray', tone: 'danger' };
+  }
+  if (tips.includes('high_humidity') || (weather.humidity_pct ?? 0) >= 80) {
+    return { key: 'checkLeavesRisk', tone: 'warn' };
+  }
+  return { key: 'safeToSpray', tone: 'safe' };
+}
+
+export function getSoilStatusDotClass(status: string): string {
+  const s = (status || '').toLowerCase();
+  if (s === 'low' || s === 'acidic') return 'bg-red-500';
+  if (s === 'medium' || s === 'alkaline') return 'bg-amber-500';
+  return 'bg-emerald-600';
+}
+
 const TASK_STAGE_PATTERNS: { index: number; prefix: string }[] = [
   { index: 0, prefix: 'Seedbed prep & sowing (' },
   { index: 1, prefix: 'First critical irrigation (' },

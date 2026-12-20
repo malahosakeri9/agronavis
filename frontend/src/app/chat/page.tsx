@@ -8,11 +8,15 @@ import {
   Copy,
   Droplets,
   ImagePlus,
+  Mic,
+  MicOff,
   Plus,
   RefreshCw,
   Send,
   Sparkles,
   Thermometer,
+  Volume2,
+  VolumeX,
   Wind,
   X,
 } from 'lucide-react';
@@ -20,7 +24,10 @@ import { API_BASE_URL, apiFetch, getAuthToken } from '@/lib/apiClient';
 import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
 import { useApp } from '@/components/providers/AppProviders';
 import { MarkdownMessage } from '@/components/chat/MarkdownMessage';
+import { SpeakButton } from '@/components/common/SpeakButton';
+import { speakText, startVoiceRecognition, stopSpeech } from '@/lib/speech';
 import {
+  getWeatherSafetyBadge,
   localizeCrop,
   localizeDistrict,
   localizeState,
@@ -74,9 +81,14 @@ export default function WeatherAndChatPage() {
   const [sending, setSending] = useState(false);
   const [attachedImage, setAttachedImage] = useState<{ base64: string; mime: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const stopRecRef = useRef<(() => void) | null>(null);
+  const lastAutoSpokenIdRef = useRef<string | null>(null);
 
   const loadWeather = async () => {
     try {
@@ -277,7 +289,55 @@ export default function WeatherAndChatPage() {
     }
   };
 
+  useEffect(() => {
+    if (!autoSpeak || sending) return;
+    const last = messages[messages.length - 1];
+    if (last?.role === 'assistant' && last.content && last.id !== lastAutoSpokenIdRef.current) {
+      lastAutoSpokenIdRef.current = last.id;
+      speakText(last.content, language);
+    }
+  }, [autoSpeak, sending, messages, language]);
+
+  const toggleVoiceMic = () => {
+    setVoiceNotice(null);
+    if (listening) {
+      stopRecRef.current?.();
+      stopRecRef.current = null;
+      setListening(false);
+      return;
+    }
+    setListening(true);
+    stopRecRef.current = startVoiceRecognition({
+      lang: language,
+      onResult: (transcript) => {
+        setInput(transcript);
+        void sendMessage(transcript);
+      },
+      onError: (reason) => {
+        if (reason === 'unsupported') {
+          setVoiceNotice(t('voice.voiceNotSupported'));
+        }
+      },
+      onEnd: () => {
+        setListening(false);
+        stopRecRef.current = null;
+      },
+    });
+  };
+
   const quickPrompts = t('chat.quickPrompts', { returnObjects: true }) as string[];
+  const weatherSafety = weather ? getWeatherSafetyBadge(weather) : null;
+  const localizedWeatherSummary = weather
+    ? `${localizeDistrict(weather.location, language)}, ${localizeState(weather.state, t)}. ${
+        weather.temperature_c
+      }°C, ${localizeWeatherCondition(weather.condition, t)}. ${
+        weatherSafety ? t(`voice.${weatherSafety.key}`) : ''
+      }. ${weather.farming_tips
+        .map((tip, i) =>
+          weather.tip_keys?.[i] ? t(`chat.weatherTips.${weather.tip_keys[i]}`, { defaultValue: tip }) : tip
+        )
+        .join(' ')}`
+    : '';
 
   return (
     <div className="space-y-6">
@@ -345,6 +405,31 @@ export default function WeatherAndChatPage() {
               </div>
 
               <div className="space-y-2">
+                {weatherSafety && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                        weatherSafety.tone === 'danger'
+                          ? 'bg-red-100 text-red-900'
+                          : weatherSafety.tone === 'warn'
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'bg-emerald-100 text-emerald-900'
+                      }`}
+                    >
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full ${
+                          weatherSafety.tone === 'danger'
+                            ? 'bg-red-600'
+                            : weatherSafety.tone === 'warn'
+                              ? 'bg-amber-600'
+                              : 'bg-emerald-600'
+                        }`}
+                      />
+                      {t(`voice.${weatherSafety.key}`)}
+                    </span>
+                    <SpeakButton text={localizedWeatherSummary} size="xs" />
+                  </div>
+                )}
                 <p className="text-xs font-bold text-agro-900">{t('chat.farmingTips')}</p>
                 {weather.farming_tips.map((tip, i) => {
                   const tipKey = weather.tip_keys?.[i];
@@ -402,7 +487,23 @@ export default function WeatherAndChatPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !autoSpeak;
+                  setAutoSpeak(next);
+                  if (!next) stopSpeech();
+                }}
+                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                  autoSpeak
+                    ? 'border-agro-600 bg-agro-700 text-white'
+                    : 'border-agro-200 bg-agro-50 text-agro-900 hover:bg-agro-100'
+                }`}
+              >
+                {autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                <span>{autoSpeak ? t('voice.autoSpeakOn') : t('voice.autoSpeakOff')}</span>
+              </button>
               <span className="hidden sm:inline-block rounded-full bg-agro-50 px-3 py-1 text-[11px] font-bold text-agro-800 border border-agro-200">
                 {localizeDistrict(district, language)}
                 {recentScan ? ` • ${localizeCrop(recentScan.crop_name, t)}` : ''} •{' '}
@@ -473,7 +574,7 @@ export default function WeatherAndChatPage() {
                 )}
 
                 {m.role === 'assistant' && m.content && (
-                  <div className="mt-2.5 flex items-center justify-between border-t border-earth-200/70 pt-2 text-[10px] text-earth-700">
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-earth-200/70 pt-2 text-[10px] text-earth-700">
                     <span>
                       {m.mode === 'gemini_live'
                         ? t('chat.sourceGemini', { model: m.model || 'gemini-3.5-flash-lite' })
@@ -481,21 +582,24 @@ export default function WeatherAndChatPage() {
                         ? t('chat.sourceError')
                         : t('chat.sourceLocal')}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopy(m.id, m.content)}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-earth-200/60"
-                    >
-                      {copiedId === m.id ? (
-                        <>
-                          <Check className="h-3 w-3 text-agro-700" /> {t('chat.copied')}
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-3 w-3" /> {t('chat.copy')}
-                        </>
-                      )}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <SpeakButton text={m.content} size="xs" />
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(m.id, m.content)}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-earth-200/60"
+                      >
+                        {copiedId === m.id ? (
+                          <>
+                            <Check className="h-3 w-3 text-agro-700" /> {t('chat.copied')}
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" /> {t('chat.copy')}
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -522,6 +626,12 @@ export default function WeatherAndChatPage() {
             </div>
           )}
 
+          {voiceNotice && (
+            <p className="mb-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              {voiceNotice}
+            </p>
+          )}
+
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -543,6 +653,22 @@ export default function WeatherAndChatPage() {
               className="rounded-xl border border-agro-200 bg-agro-50 p-2.5 text-agro-800 hover:bg-agro-100"
             >
               <ImagePlus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleVoiceMic}
+              title={listening ? t('voice.stop') : t('voice.speakQuestion')}
+              aria-label={listening ? t('voice.listening') : t('voice.speakQuestion')}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                listening
+                  ? 'border-red-500 bg-red-600 text-white animate-pulse'
+                  : 'border-agro-300 bg-harvest-100 text-earth-900 hover:bg-harvest-200'
+              }`}
+            >
+              {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              <span className="hidden sm:inline">
+                {listening ? t('voice.listening') : t('voice.speakQuestion')}
+              </span>
             </button>
             <input
               type="text"

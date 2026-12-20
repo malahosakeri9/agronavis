@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { MessageSquare, Send, ThumbsUp, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/apiClient';
 import { useApp } from '@/components/providers/AppProviders';
+import { SpeakButton } from '@/components/common/SpeakButton';
 import { localizeCrop } from '@/lib/i18nHelpers';
 import cropAdvisory from '@/data/crop_advisory.json';
 
@@ -272,14 +273,24 @@ export default function CommunityPage() {
                     {t(`community.demoPosts.${post.id}.title`, { defaultValue: post.title })}
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleLike(post.id)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-agro-200 bg-agro-50 px-3 py-1.5 text-xs font-bold text-agro-900 hover:bg-agro-100"
-                >
-                  <ThumbsUp className="h-3.5 w-3.5" />
-                  <span>{post.likes_count}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <SpeakButton
+                    text={`${t(`community.demoPosts.${post.id}.title`, {
+                      defaultValue: post.title,
+                    })}. ${t(`community.demoPosts.${post.id}.content`, {
+                      defaultValue: post.content,
+                    })}`}
+                    size="xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleLike(post.id)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-agro-200 bg-agro-50 px-3 py-1.5 text-xs font-bold text-agro-900 hover:bg-agro-100"
+                  >
+                    <ThumbsUp className="h-3.5 w-3.5" />
+                    <span>{post.likes_count}</span>
+                  </button>
+                </div>
               </div>
 
               <p className="text-sm text-earth-800 leading-relaxed">
