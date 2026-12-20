@@ -45,3 +45,68 @@ def test_chat_sse_stream_endpoint(client: TestClient) -> None:
         body = "".join(resp.iter_text())
         assert "AgroNavis" in body
         assert '"done": true' in body
+
+
+async def test_gemini_fallback_from_retired_model_and_thought_filtering(monkeypatch) -> None:
+    import json as _json
+    import httpx
+    from app.config import Settings
+    from app.services import gemini_service
+
+    requested_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        if "gemini-2.5-flash:" in str(request.url):
+            return httpx.Response(
+                404,
+                json={"error": {"code": 404, "message": "retired model"}},
+                request=request,
+            )
+        if ":streamGenerateContent" in str(request.url):
+            sse = (
+                'data: {"candidates":[{"content":{"parts":[{"text":"internal","thought":true}]}}]}\n\n'
+                'data: {"candidates":[{"content":{"parts":[{"text":"Use Neem oil spray."}]}}]}\n\n'
+            ).encode("utf-8")
+            return httpx.Response(200, content=sse, request=request)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"text": "internal thinking", "thought": True},
+                                {"text": "Apply Neem oil in early morning."},
+                            ]
+                        }
+                    }
+                ]
+            },
+            request=request,
+        )
+
+    transport = httpx.MockTransport(handler)
+    orig_async_client = gemini_service.httpx.AsyncClient
+
+    def mock_client(*args, **kwargs):
+        kwargs["transport"] = transport
+        return orig_async_client(*args, **kwargs)
+
+    monkeypatch.setattr(gemini_service.httpx, "AsyncClient", mock_client)
+    cfg = Settings(gemini_api_key="test-key-value", gemini_model="gemini-2.5-flash")
+
+    reply = await gemini_service.generate_agronomy_chat_reply("help", language="en", settings=cfg)
+    assert reply["mode"] == "gemini_live"
+    assert reply["model"] == "gemini-3.5-flash-lite"
+    assert reply["reply"] == "Apply Neem oil in early morning."
+
+    streamed_chunks = [
+        line
+        async for line in gemini_service.stream_agronomy_chat_reply("help", language="en", settings=cfg)
+    ]
+    joined = "".join(streamed_chunks)
+    assert "Use Neem oil spray." in joined
+    assert "internal" not in joined
+    assert _json.dumps({"done": True, "mode": "gemini_live", "model": "gemini-3.5-flash-lite"}) in joined
+    assert any("gemini-2.5-flash:" in u for u in requested_urls)

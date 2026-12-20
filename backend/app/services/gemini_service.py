@@ -23,7 +23,16 @@ LANGUAGE_NAMES = {
     "ml": "Malayalam (written naturally in Malayalam script)",
 }
 
-FALLBACK_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
+FALLBACK_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
+    "gemini-3.5-flash",
+    "gemini-2.5-flash",
+)
+RETRYABLE_STATUSES = {404, 429, 500, 503}
+_EXCLUDED_DISCOVERY_TOKENS = ("tts", "image", "transcribe", "computer-use", "robotics", "lyria", "nano-banana", "gemma")
 
 
 def is_gemini_configured(settings: Optional[Settings] = None) -> bool:
@@ -221,6 +230,52 @@ def _model_candidates(preferred: str) -> list[str]:
     return models
 
 
+def _extract_parts_text(data: dict[str, Any]) -> str:
+    """Extract user-visible text tokens while skipping internal thought blocks."""
+    candidates = data.get("candidates") or []
+    if not candidates:
+        return ""
+    parts = candidates[0].get("content", {}).get("parts") or []
+    return "".join(
+        p.get("text", "")
+        for p in parts
+        if isinstance(p, dict) and not p.get("thought")
+    )
+
+
+async def _discover_available_models(
+    client: httpx.AsyncClient,
+    api_key: str,
+    already_tried: set[str],
+) -> list[str]:
+    """Discover active Gemini generateContent models if static candidates fail."""
+    try:
+        resp = await client.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            params={"key": api_key},
+            timeout=10.0,
+        )
+        if resp.status_code != 200:
+            return []
+        discovered: list[str] = []
+        for item in resp.json().get("models", []):
+            raw_name = str(item.get("name", ""))
+            model_id = raw_name.removeprefix("models/")
+            methods = item.get("supportedGenerationMethods") or []
+            if (
+                not model_id
+                or model_id in already_tried
+                or "generateContent" not in methods
+                or "gemini" not in model_id.lower()
+                or any(tok in model_id.lower() for tok in _EXCLUDED_DISCOVERY_TOKENS)
+            ):
+                continue
+            discovered.append(model_id)
+        return discovered[:6]
+    except Exception:
+        return []
+
+
 async def generate_agronomy_chat_reply(
     message: str,
     language: str = "en",
@@ -242,6 +297,7 @@ async def generate_agronomy_chat_reply(
             "model": "local-knowledge-base",
         }
 
+    api_key = cfg.gemini_api_key.strip()
     payload = _build_gemini_payload(
         message,
         language,
@@ -253,20 +309,38 @@ async def generate_agronomy_chat_reply(
     )
 
     last_error: Optional[Exception] = None
+    tried: set[str] = set()
     async with httpx.AsyncClient(timeout=30.0) as client:
-        for model_name in _model_candidates(cfg.gemini_model):
+        candidates = _model_candidates(cfg.gemini_model)
+        idx = 0
+        discovered_checked = False
+        while idx < len(candidates):
+            model_name = candidates[idx]
+            idx += 1
+            tried.add(model_name)
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
-            resp = await client.post(url, params={"key": cfg.gemini_api_key.strip()}, json=payload)
-            if resp.status_code == 404:
-                last_error = httpx.HTTPStatusError("Model not found", request=resp.request, response=resp)
+            try:
+                resp = await client.post(url, params={"key": api_key}, json=payload)
+            except httpx.TimeoutException as exc:
+                last_error = exc
+                if idx == len(candidates) and not discovered_checked:
+                    discovered_checked = True
+                    candidates.extend(await _discover_available_models(client, api_key, tried))
                 continue
+
+            if resp.status_code in RETRYABLE_STATUSES:
+                last_error = httpx.HTTPStatusError(
+                    f"Model {model_name} unavailable ({resp.status_code})",
+                    request=resp.request,
+                    response=resp,
+                )
+                if idx == len(candidates) and not discovered_checked:
+                    discovered_checked = True
+                    candidates.extend(await _discover_available_models(client, api_key, tried))
+                continue
+
             resp.raise_for_status()
-            data = resp.json()
-            candidates = data.get("candidates", [])
-            text = ""
-            if candidates:
-                parts = candidates[0].get("content", {}).get("parts", [])
-                text = "".join(p.get("text", "") for p in parts).strip()
+            text = _extract_parts_text(resp.json()).strip()
             if not text:
                 text = _smart_local_agronomy_reply(message, language, farm_context, recent_scan)
             return {
@@ -304,6 +378,7 @@ async def stream_agronomy_chat_reply(
         yield f"data: {json.dumps({'done': True, 'mode': 'offline_fallback', 'model': 'local-knowledge-base'})}\n\n"
         return
 
+    api_key = cfg.gemini_api_key.strip()
     payload = _build_gemini_payload(
         message,
         language,
@@ -314,41 +389,68 @@ async def stream_agronomy_chat_reply(
         image_mime_type=image_mime_type,
     )
 
+    last_status_note = ""
+    tried: set[str] = set()
     async with httpx.AsyncClient(timeout=45.0) as client:
-        for model_name in _model_candidates(cfg.gemini_model):
+        candidates = _model_candidates(cfg.gemini_model)
+        idx = 0
+        discovered_checked = False
+        while idx < len(candidates):
+            model_name = candidates[idx]
+            idx += 1
+            tried.add(model_name)
             url = (
                 f"https://generativelanguage.googleapis.com/v1beta/models/"
                 f"{model_name}:streamGenerateContent"
             )
-            async with client.stream(
-                "POST",
-                url,
-                params={"alt": "sse", "key": cfg.gemini_api_key.strip()},
-                json=payload,
-            ) as resp:
-                if resp.status_code == 404:
-                    continue
-                if resp.status_code >= 400:
-                    err_body = (await resp.aread()).decode("utf-8", errors="ignore")
-                    yield f"data: {json.dumps({'error': f'Gemini API error ({resp.status_code}): {err_body[:300]}', 'done': True})}\n\n"
-                    return
-                async for line in resp.aiter_lines():
-                    if not line or not line.startswith("data:"):
+            emitted_any_token = False
+            try:
+                async with client.stream(
+                    "POST",
+                    url,
+                    params={"alt": "sse", "key": api_key},
+                    json=payload,
+                ) as resp:
+                    if resp.status_code in RETRYABLE_STATUSES:
+                        err_body = (await resp.aread()).decode("utf-8", errors="ignore")
+                        last_status_note = f"{model_name}: HTTP {resp.status_code} {err_body[:160]}".strip()
+                        if idx == len(candidates) and not discovered_checked:
+                            discovered_checked = True
+                            candidates.extend(await _discover_available_models(client, api_key, tried))
                         continue
-                    raw = line[5:].strip()
-                    if not raw or raw == "[DONE]":
-                        continue
-                    try:
-                        chunk_json = json.loads(raw)
-                        candidates = chunk_json.get("candidates", [])
-                        if candidates:
-                            parts = candidates[0].get("content", {}).get("parts", [])
-                            token = "".join(p.get("text", "") for p in parts)
+                    if resp.status_code >= 400:
+                        err_body = (await resp.aread()).decode("utf-8", errors="ignore")
+                        yield f"data: {json.dumps({'error': f'Gemini API error ({resp.status_code}): {err_body[:300]}', 'done': True})}\n\n"
+                        return
+                    async for line in resp.aiter_lines():
+                        if not line or not line.startswith("data:"):
+                            continue
+                        raw = line[5:].strip()
+                        if not raw or raw == "[DONE]":
+                            continue
+                        try:
+                            chunk_json = json.loads(raw)
+                            token = _extract_parts_text(chunk_json)
                             if token:
+                                emitted_any_token = True
                                 yield f"data: {json.dumps({'token': token, 'done': False}, ensure_ascii=False)}\n\n"
-                    except Exception:
-                        continue
-                yield f"data: {json.dumps({'done': True, 'mode': 'gemini_live', 'model': model_name})}\n\n"
-                return
+                        except Exception:
+                            continue
+                    yield f"data: {json.dumps({'done': True, 'mode': 'gemini_live', 'model': model_name})}\n\n"
+                    return
+            except httpx.TimeoutException:
+                last_status_note = f"{model_name}: request timed out"
+                if emitted_any_token:
+                    yield f"data: {json.dumps({'done': True, 'mode': 'gemini_live', 'model': model_name})}\n\n"
+                    return
+                if idx == len(candidates) and not discovered_checked:
+                    discovered_checked = True
+                    candidates.extend(await _discover_available_models(client, api_key, tried))
+                continue
 
-    yield f"data: {json.dumps({'error': 'No supported Gemini model available.', 'done': True})}\n\n"
+    err_msg = (
+        f"No supported Gemini model available ({last_status_note})."
+        if last_status_note
+        else "No supported Gemini model available."
+    )
+    yield f"data: {json.dumps({'error': err_msg, 'done': True})}\n\n"

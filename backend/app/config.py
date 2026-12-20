@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     openweathermap_api_key: str = ""
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     clip_model_id: str = "openai/clip-vit-base-patch32"
     clip_non_plant_threshold: float = 0.85

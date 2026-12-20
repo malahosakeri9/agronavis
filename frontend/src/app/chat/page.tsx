@@ -186,7 +186,7 @@ export default function WeatherAndChatPage() {
       let buffer = '';
       let accumulated = '';
       let finalMode = 'gemini_live';
-      let finalModel = geminiStatus?.model || 'gemini-2.5-flash';
+      let finalModel = geminiStatus?.model || 'gemini-3.5-flash-lite';
 
       while (true) {
         const { done, value } = await reader.read();
@@ -476,7 +476,7 @@ export default function WeatherAndChatPage() {
                   <div className="mt-2.5 flex items-center justify-between border-t border-earth-200/70 pt-2 text-[10px] text-earth-700">
                     <span>
                       {m.mode === 'gemini_live'
-                        ? t('chat.sourceGemini', { model: m.model || 'gemini-2.5-flash' })
+                        ? t('chat.sourceGemini', { model: m.model || 'gemini-3.5-flash-lite' })
                         : m.mode === 'error'
                         ? t('chat.sourceError')
                         : t('chat.sourceLocal')}
