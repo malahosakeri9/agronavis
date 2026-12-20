@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { MessageSquare, Send, ThumbsUp, Users } from 'lucide-react';
 import { apiFetch } from '@/lib/apiClient';
 import { useApp } from '@/components/providers/AppProviders';
+import { localizeCrop } from '@/lib/i18nHelpers';
 import cropAdvisory from '@/data/crop_advisory.json';
 
 interface CommentItem {
@@ -93,11 +94,11 @@ export default function CommunityPage() {
     if (!title.trim() || !content.trim()) return;
     setNotice(null);
 
-    const author = sessionUser?.fullName || sessionUser?.email || 'Local Farmer';
+    const author = sessionUser?.fullName || sessionUser?.email || t('common.localFarmer');
     const localPost: PostItem = {
       id: `local-post-${Date.now()}`,
       author_name: author,
-      author_location: 'Field User',
+      author_location: t('common.fieldUser'),
       title: title.trim(),
       content: content.trim(),
       crop_tag: cropTag,
@@ -122,7 +123,7 @@ export default function CommunityPage() {
         setContent('');
         return;
       } catch (err) {
-        setNotice(err instanceof Error ? err.message : 'Posted locally.');
+        setNotice(err instanceof Error ? err.message : t('scan.queued'));
       }
     }
 
@@ -134,7 +135,7 @@ export default function CommunityPage() {
   const handleReply = async (postId: string) => {
     const text = (replyDrafts[postId] || '').trim();
     if (!text) return;
-    const author = sessionUser?.fullName || sessionUser?.email || 'Community Member';
+    const author = sessionUser?.fullName || sessionUser?.email || t('common.localFarmer');
 
     let created: CommentItem = {
       id: `c-${Date.now()}`,
@@ -185,10 +186,10 @@ export default function CommunityPage() {
           onChange={(e) => setFilterCrop(e.target.value)}
           className="rounded-xl border border-agro-200 bg-white px-3 py-2 text-xs font-bold"
         >
-          <option value="All">All Crops</option>
+          <option value="All">{t('common.allCrops')}</option>
           {cropAdvisory.map((c) => (
             <option key={c.crop_name} value={c.crop_name}>
-              {c.crop_name}
+              {localizeCrop(c.crop_name, t)}
             </option>
           ))}
         </select>
@@ -218,7 +219,7 @@ export default function CommunityPage() {
           >
             {cropAdvisory.map((c) => (
               <option key={c.crop_name} value={c.crop_name}>
-                {c.crop_name}
+                {localizeCrop(c.crop_name, t)}
               </option>
             ))}
           </select>
@@ -248,17 +249,28 @@ export default function CommunityPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-bold text-agro-900">{post.author_name}</span>
+                    <span className="font-bold text-agro-900">
+                      {t(`community.demoPosts.${post.id}.author`, {
+                        defaultValue: post.author_name,
+                      })}
+                    </span>
                     {post.author_location && (
-                      <span className="text-earth-700">• {post.author_location}</span>
+                      <span className="text-earth-700">
+                        •{' '}
+                        {t(`community.demoPosts.${post.id}.location`, {
+                          defaultValue: post.author_location,
+                        })}
+                      </span>
                     )}
                     {post.crop_tag && (
                       <span className="rounded-full bg-agro-100 px-2.5 py-0.5 font-bold text-agro-900">
-                        {post.crop_tag}
+                        {localizeCrop(post.crop_tag, t)}
                       </span>
                     )}
                   </div>
-                  <h3 className="mt-1 text-base font-extrabold text-agro-900">{post.title}</h3>
+                  <h3 className="mt-1 text-base font-extrabold text-agro-900">
+                    {t(`community.demoPosts.${post.id}.title`, { defaultValue: post.title })}
+                  </h3>
                 </div>
                 <button
                   type="button"
@@ -270,7 +282,9 @@ export default function CommunityPage() {
                 </button>
               </div>
 
-              <p className="text-sm text-earth-800 leading-relaxed">{post.content}</p>
+              <p className="text-sm text-earth-800 leading-relaxed">
+                {t(`community.demoPosts.${post.id}.content`, { defaultValue: post.content })}
+              </p>
 
               <div className="border-t border-agro-100 pt-3 space-y-2">
                 <p className="flex items-center gap-1.5 text-xs font-bold text-earth-800">
@@ -287,14 +301,18 @@ export default function CommunityPage() {
                     }`}
                   >
                     <p className="font-bold text-agro-900">
-                      {c.author_name}{' '}
+                      {t(`community.demoComments.${c.id}.author`, {
+                        defaultValue: c.author_name,
+                      })}{' '}
                       {c.is_expert_tip && (
                         <span className="ml-1 rounded bg-agro-700 px-1.5 py-0.5 text-[10px] text-white">
-                          Tip
+                          {t('common.tip')}
                         </span>
                       )}
                     </p>
-                    <p className="mt-0.5 text-earth-800">{c.content}</p>
+                    <p className="mt-0.5 text-earth-800">
+                      {t(`community.demoComments.${c.id}.content`, { defaultValue: c.content })}
+                    </p>
                   </div>
                 ))}
 

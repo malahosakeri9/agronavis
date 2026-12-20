@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MapContainer, Marker, Polygon, TileLayer, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -37,6 +38,7 @@ export function LeafletFieldMapper({
   onChangePoints,
   center = [14.4644, 75.9218],
 }: LeafletFieldMapperProps) {
+  const { t } = useTranslation();
   const metrics = useMemo(() => computePolygonMetrics(points), [points]);
 
   return (
@@ -67,9 +69,12 @@ export function LeafletFieldMapper({
         </MapContainer>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-agro-50 px-3 py-2 text-xs font-semibold text-agro-900">
-        <span>Vertices: {points.length}</span>
         <span>
-          Turf.js Area: {metrics.areaHectares} ha ({metrics.areaAcres} acres)
+          {t('farms.vertices')}: {points.length}
+        </span>
+        <span>
+          {t('farms.turfArea')}: {metrics.areaHectares} {t('common.ha')} ({metrics.areaAcres}{' '}
+          {t('common.acres')})
         </span>
       </div>
     </div>

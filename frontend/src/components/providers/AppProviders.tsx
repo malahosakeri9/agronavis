@@ -74,9 +74,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, [isOnline]);
 
   useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.lang = language;
+    const localizedTitle = i18n.t('brand.pageTitle', { lng: language });
+    if (localizedTitle && localizedTitle !== 'brand.pageTitle') {
+      document.title = localizedTitle;
+    }
+  }, [language]);
+
+  useEffect(() => {
     if (typeof window === 'undefined') return;
     const savedLang = window.localStorage.getItem('agronavis_lang') as SupportedLang | null;
-    if (savedLang && ['en', 'hi', 'bn'].includes(savedLang)) {
+    if (savedLang && ['en', 'hi', 'bn', 'kn', 'te', 'ta', 'ml'].includes(savedLang)) {
       setLanguageState(savedLang);
       void i18n.changeLanguage(savedLang);
     }

@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import {
   Camera,
   CloudSun,
-  Globe,
   Leaf,
   Map as MapIcon,
   ShieldCheck,
@@ -17,6 +16,14 @@ import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
 import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
 import { apiFetch } from '@/lib/apiClient';
 import { useApp } from '@/components/providers/AppProviders';
+import {
+  localizeCrop,
+  localizeDisease,
+  localizeDistrict,
+  localizeState,
+  localizeTaskTitle,
+  localizeWeatherCondition,
+} from '@/lib/i18nHelpers';
 
 interface WeatherSummary {
   location: string;
@@ -24,11 +31,12 @@ interface WeatherSummary {
   humidity_pct: number;
   condition: string;
   farming_tips: string[];
+  tip_keys?: string[];
 }
 
 export default function DashboardPage() {
   const { t } = useTranslation();
-  const { isOnline } = useApp();
+  const { isOnline, language } = useApp();
   const [recentScans, setRecentScans] = useState<QueuedScan[]>([]);
   const [tasks, setTasks] = useState<Record<string, unknown>[]>([]);
   const [weather, setWeather] = useState<WeatherSummary | null>(null);
@@ -51,11 +59,29 @@ export default function DashboardPage() {
   }, [isOnline]);
 
   const stats = [
-    { label: t('dashboard.statsClasses'), value: '86', sub: 'PlantVillage + AgroNavis' },
-    { label: t('dashboard.statsCrops'), value: '19', sub: 'Field & Orchard Crops' },
-    { label: t('dashboard.statsDistricts'), value: '162', sub: 'Across 5 Indian States' },
-    { label: t('dashboard.statsLanguages'), value: 'EN / हिं / বাং', sub: 'Full UI + AI Chat' },
+    { label: t('dashboard.statsClasses'), value: '86', sub: t('dashboard.statsClassesSub') },
+    { label: t('dashboard.statsCrops'), value: '19', sub: t('dashboard.statsCropsSub') },
+    { label: t('dashboard.statsDistricts'), value: '162', sub: t('dashboard.statsDistrictsSub') },
+    { label: t('dashboard.statsLanguages'), value: '7', sub: t('dashboard.statsLanguagesSub') },
   ];
+
+  const localizedWeatherLocation = weather?.location
+    ? weather.location
+        .split(',')
+        .map((part, idx) => {
+          const trimmed = part.trim();
+          return idx === 0 ? localizeDistrict(trimmed, language) : localizeState(trimmed, t);
+        })
+        .join(', ')
+    : '';
+
+  const primaryWeatherTip = weather
+    ? weather.tip_keys?.[0]
+      ? t(`chat.weatherTips.${weather.tip_keys[0]}`, {
+          defaultValue: weather.farming_tips?.[0] || '',
+        })
+      : weather.farming_tips?.[0] || ''
+    : '';
 
   return (
     <div className="space-y-6">
@@ -121,28 +147,28 @@ export default function DashboardPage() {
               {t('dashboard.quickWeather')}
             </h2>
             <Link href="/chat" className="text-xs font-bold text-agro-700 hover:underline">
-              Open →
+              {t('common.open')}
             </Link>
           </div>
           {weather ? (
             <div className="space-y-2">
               <div className="flex items-baseline justify-between">
-                <span className="text-sm font-semibold text-earth-700">{weather.location}</span>
+                <span className="text-sm font-semibold text-earth-700">{localizedWeatherLocation}</span>
                 <span className="text-2xl font-extrabold text-agro-800">
                   {weather.temperature_c}°C
                 </span>
               </div>
               <p className="text-xs font-medium text-earth-700">
-                {weather.condition} • Humidity {weather.humidity_pct}%
+                {localizeWeatherCondition(weather.condition, t)} • {t('dashboard.humidityLabel')} {weather.humidity_pct}%
               </p>
-              {weather.farming_tips?.[0] && (
+              {primaryWeatherTip && (
                 <p className="rounded-xl bg-agro-50 p-3 text-xs text-agro-900 border border-agro-100">
-                  {weather.farming_tips[0]}
+                  {primaryWeatherTip}
                 </p>
               )}
             </div>
           ) : (
-            <p className="text-xs text-earth-700">Loading weather advisory...</p>
+            <p className="text-xs text-earth-700">{t('dashboard.loadingWeather')}</p>
           )}
         </div>
 
@@ -153,7 +179,7 @@ export default function DashboardPage() {
               {t('dashboard.recentScans')}
             </h2>
             <Link href="/scan" className="text-xs font-bold text-agro-700 hover:underline">
-              Scan →
+              {t('common.scanLink')}
             </Link>
           </div>
           {recentScans.length > 0 ? (
@@ -164,8 +190,8 @@ export default function DashboardPage() {
                   className="flex items-center justify-between rounded-xl bg-agro-50 px-3 py-2 text-xs"
                 >
                   <div>
-                    <p className="font-bold text-agro-900">{s.crop_name}</p>
-                    <p className="text-earth-700">{s.disease_name}</p>
+                    <p className="font-bold text-agro-900">{localizeCrop(s.crop_name, t)}</p>
+                    <p className="text-earth-700">{localizeDisease(s.disease_name, t)}</p>
                   </div>
                   <span className="rounded-full bg-white px-2 py-0.5 font-bold text-agro-800 border border-agro-200">
                     {Math.round(s.confidence * 100)}%
@@ -187,7 +213,7 @@ export default function DashboardPage() {
               {t('dashboard.upcomingTasks')}
             </h2>
             <Link href="/farms" className="text-xs font-bold text-agro-700 hover:underline">
-              Manage →
+              {t('common.manage')}
             </Link>
           </div>
           {tasks.length > 0 ? (
@@ -197,9 +223,12 @@ export default function DashboardPage() {
                   key={String(task.id || idx)}
                   className="rounded-xl bg-earth-50 px-3 py-2 text-xs"
                 >
-                  <p className="font-bold text-agro-900">{String(task.title)}</p>
+                  <p className="font-bold text-agro-900">{localizeTaskTitle(task, t)}</p>
                   <p className="text-earth-700">
-                    {String(task.task_type)} • Due {String(task.due_date)}
+                    {t(`farms.taskTypes.${String(task.task_type)}`, {
+                      defaultValue: String(task.task_type),
+                    })}{' '}
+                    • {t('common.due')} {String(task.due_date)}
                   </p>
                 </li>
               ))}
@@ -209,39 +238,6 @@ export default function DashboardPage() {
               {t('dashboard.noTasks')}
             </p>
           )}
-        </div>
-      </section>
-
-      {/* UN SDG Alignment */}
-      <section className="space-y-3">
-        <h2 className="flex items-center gap-2 text-lg font-extrabold text-agro-900">
-          <Globe className="h-5 w-5 text-agro-700" />
-          {t('dashboard.sdgSectionTitle')}
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-            <span className="inline-block rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-extrabold text-white">
-              UN SDG 2
-            </span>
-            <h3 className="mt-2 font-bold text-earth-900">{t('dashboard.sdg2Title')}</h3>
-            <p className="mt-1 text-xs text-earth-700 leading-relaxed">{t('dashboard.sdg2Desc')}</p>
-          </div>
-          <div className="rounded-2xl border border-orange-200 bg-orange-50 p-5">
-            <span className="inline-block rounded-lg bg-orange-600 px-2.5 py-1 text-xs font-extrabold text-white">
-              UN SDG 9
-            </span>
-            <h3 className="mt-2 font-bold text-earth-900">{t('dashboard.sdg9Title')}</h3>
-            <p className="mt-1 text-xs text-earth-700 leading-relaxed">{t('dashboard.sdg9Desc')}</p>
-          </div>
-          <div className="rounded-2xl border border-agro-200 bg-white p-5">
-            <span className="inline-block rounded-lg bg-agro-700 px-2.5 py-1 text-xs font-extrabold text-white">
-              UN SDG 12
-            </span>
-            <h3 className="mt-2 font-bold text-earth-900">{t('dashboard.sdg12Title')}</h3>
-            <p className="mt-1 text-xs text-earth-700 leading-relaxed">
-              {t('dashboard.sdg12Desc')}
-            </p>
-          </div>
         </div>
       </section>
 

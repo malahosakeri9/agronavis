@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { Lock, Mail, Shield, UserCheck } from 'lucide-react';
-import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
+import { getSupabaseClient } from '@/lib/supabase';
 import { offlineStorage } from '@/lib/offlineStorage';
 import { useApp } from '@/components/providers/AppProviders';
 
@@ -41,7 +41,7 @@ export default function LoginPage() {
         };
         await offlineStorage.setCachedSession(localSession);
         setSessionUser(localSession);
-        setStatusMsg('Local offline farmer session cached in IndexedDB.');
+        setStatusMsg(t('auth.localSessionCached'));
         router.push('/');
         return;
       }
@@ -71,7 +71,7 @@ export default function LoginPage() {
           setSessionUser(cached);
           router.push('/');
         } else {
-          setStatusMsg('Account created! Please check your email inbox to confirm your signup.');
+          setStatusMsg(t('auth.confirmEmail'));
         }
       } else {
         const { data, error } = await sb.auth.signInWithPassword({ email, password });
@@ -90,7 +90,7 @@ export default function LoginPage() {
         }
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Authentication failed.');
+      setErrorMsg(err instanceof Error ? err.message : t('auth.authFailed'));
     } finally {
       setLoading(false);
     }
@@ -104,17 +104,10 @@ export default function LoginPage() {
           <p className="text-xs text-earth-700">{t('auth.subtitle')}</p>
         </div>
 
-        {!isSupabaseConfigured && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            Supabase environment variables are not configured yet (`NEXT_PUBLIC_SUPABASE_URL`).
-            Sign-in caches an offline farmer profile locally so all PWA screens work cleanly.
-          </div>
-        )}
-
         {sessionUser && (
           <div className="flex items-center gap-2 rounded-xl border border-agro-200 bg-agro-50 p-3 text-xs font-semibold text-agro-900">
             <UserCheck className="h-4 w-4 text-agro-700" />
-            <span>Signed in as {sessionUser.fullName || sessionUser.email}</span>
+            <span>{t('auth.signedInAs', { name: sessionUser.fullName || sessionUser.email })}</span>
           </div>
         )}
 
@@ -151,7 +144,7 @@ export default function LoginPage() {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="e.g., Ramesh Gowda"
+                  placeholder={t('auth.fullNamePlaceholder')}
                   className="w-full rounded-xl border border-agro-200 px-3 py-2.5 text-sm focus:border-agro-600 focus:outline-none"
                 />
               </div>
@@ -191,7 +184,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="farmer@example.com"
+                placeholder={t('auth.emailPlaceholder')}
                 className="w-full rounded-xl border border-agro-200 pl-9 pr-3 py-2.5 text-sm focus:border-agro-600 focus:outline-none"
               />
             </div>
@@ -231,7 +224,11 @@ export default function LoginPage() {
             disabled={loading}
             className="w-full rounded-xl bg-agro-700 py-3 text-sm font-bold text-white shadow hover:bg-agro-800 disabled:opacity-50"
           >
-            {loading ? 'Please wait...' : mode === 'signin' ? t('auth.signInBtn') : t('auth.signUpBtn')}
+            {loading
+              ? t('common.pleaseWait')
+              : mode === 'signin'
+                ? t('auth.signInBtn')
+                : t('auth.signUpBtn')}
           </button>
         </form>
 

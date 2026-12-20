@@ -20,6 +20,12 @@ import { API_BASE_URL, apiFetch, getAuthToken } from '@/lib/apiClient';
 import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
 import { useApp } from '@/components/providers/AppProviders';
 import { MarkdownMessage } from '@/components/chat/MarkdownMessage';
+import {
+  localizeCrop,
+  localizeDistrict,
+  localizeState,
+  localizeWeatherCondition,
+} from '@/lib/i18nHelpers';
 
 interface WeatherData {
   source: string;
@@ -30,8 +36,15 @@ interface WeatherData {
   wind_speed_mps: number;
   condition: string;
   description: string;
-  forecast: { label: string; temp_c: number; humidity_pct: number; condition: string }[];
+  forecast: {
+    label: string;
+    label_key?: string;
+    temp_c: number;
+    humidity_pct: number;
+    condition: string;
+  }[];
   farming_tips: string[];
+  tip_keys?: string[];
 }
 
 interface ChatEntry {
@@ -242,8 +255,7 @@ export default function WeatherAndChatPage() {
             m.id === assistantId
               ? {
                   ...m,
-                  content:
-                    'Unable to reach the FastAPI Gemini proxy right now. Check that the backend server is running on port 8000.',
+                  content: `${t('pwa.offline')} — ${t('chat.smartLocalMode')}`,
                   mode: 'offline_fallback',
                 }
               : m
@@ -294,14 +306,14 @@ export default function WeatherAndChatPage() {
               type="text"
               value={district}
               onChange={(e) => setDistrict(e.target.value)}
-              placeholder="District"
+              placeholder={t('chat.districtPlaceholder')}
               className="flex-1 rounded-xl border border-agro-200 px-3 py-2 text-xs font-semibold"
             />
             <input
               type="text"
               value={stateName}
               onChange={(e) => setStateName(e.target.value)}
-              placeholder="State"
+              placeholder={t('chat.statePlaceholder')}
               className="flex-1 rounded-xl border border-agro-200 px-3 py-2 text-xs font-semibold"
             />
           </div>
@@ -310,12 +322,13 @@ export default function WeatherAndChatPage() {
             <div className="space-y-4">
               <div className="rounded-2xl bg-gradient-to-br from-agro-700 to-agro-600 p-4 text-white">
                 <p className="text-xs text-agro-100">
-                  {weather.location}, {weather.state} • {weather.source}
+                  {localizeDistrict(weather.location, language)}, {localizeState(weather.state, t)}{' '}
+                  • {t(`chat.weatherSources.${weather.source}`, { defaultValue: weather.source })}
                 </p>
                 <div className="mt-2 flex items-center justify-between">
                   <span className="text-3xl font-extrabold">{weather.temperature_c}°C</span>
                   <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
-                    {weather.condition}
+                    {localizeWeatherCondition(weather.condition, t)}
                   </span>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-agro-50">
@@ -333,14 +346,20 @@ export default function WeatherAndChatPage() {
 
               <div className="space-y-2">
                 <p className="text-xs font-bold text-agro-900">{t('chat.farmingTips')}</p>
-                {weather.farming_tips.map((tip, i) => (
-                  <p
-                    key={i}
-                    className="rounded-xl bg-agro-50 border border-agro-100 p-3 text-xs text-earth-900"
-                  >
-                    {tip}
-                  </p>
-                ))}
+                {weather.farming_tips.map((tip, i) => {
+                  const tipKey = weather.tip_keys?.[i];
+                  const localizedTip = tipKey
+                    ? t(`chat.weatherTips.${tipKey}`, { defaultValue: tip })
+                    : tip;
+                  return (
+                    <p
+                      key={i}
+                      className="rounded-xl bg-agro-50 border border-agro-100 p-3 text-xs text-earth-900"
+                    >
+                      {localizedTip}
+                    </p>
+                  );
+                })}
               </div>
 
               {weather.forecast?.length > 0 && (
@@ -348,9 +367,13 @@ export default function WeatherAndChatPage() {
                   {weather.forecast.slice(0, 3).map((fc, idx) => (
                     <div key={idx} className="rounded-xl bg-earth-50 p-2.5">
                       <CloudRain className="mx-auto h-4 w-4 text-agro-700 mb-1" />
-                      <p className="font-bold text-agro-900 truncate">{fc.label}</p>
+                      <p className="font-bold text-agro-900 truncate">
+                        {fc.label_key
+                          ? t(`chat.forecastLabels.${fc.label_key}`, { defaultValue: fc.label })
+                          : fc.label}
+                      </p>
                       <p className="text-earth-700">
-                        {fc.temp_c}°C • {fc.condition}
+                        {fc.temp_c}°C • {localizeWeatherCondition(fc.condition, t)}
                       </p>
                     </div>
                   ))}
@@ -358,7 +381,7 @@ export default function WeatherAndChatPage() {
               )}
             </div>
           ) : (
-            <p className="text-xs text-earth-700">Click Refresh Weather to load local conditions.</p>
+            <p className="text-xs text-earth-700">{t('chat.weatherEmpty')}</p>
           )}
         </section>
 
@@ -373,16 +396,17 @@ export default function WeatherAndChatPage() {
                 <h2 className="text-base font-bold text-agro-900">{t('chat.chatTitle')}</h2>
                 <p className="text-[11px] text-earth-700">
                   {geminiStatus?.gemini_configured
-                    ? `Live Google Gemini (${geminiStatus.model}) • Streaming + Vision`
-                    : 'Local Agronomy Knowledge Mode (Add GEMINI_API_KEY in backend/.env for Live Gemini)'}
+                    ? t('chat.liveGemini', { model: geminiStatus.model })
+                    : t('chat.smartLocalMode')}
                 </p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               <span className="hidden sm:inline-block rounded-full bg-agro-50 px-3 py-1 text-[11px] font-bold text-agro-800 border border-agro-200">
-                {district}
-                {recentScan ? ` • ${recentScan.crop_name}` : ''} • {language.toUpperCase()}
+                {localizeDistrict(district, language)}
+                {recentScan ? ` • ${localizeCrop(recentScan.crop_name, t)}` : ''} •{' '}
+                {language.toUpperCase()}
               </span>
               {messages.length > 0 && (
                 <button
@@ -391,31 +415,18 @@ export default function WeatherAndChatPage() {
                   className="inline-flex items-center gap-1 rounded-xl border border-agro-200 px-2.5 py-1 text-xs font-bold text-agro-900 hover:bg-agro-50"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  New Chat
+                  {t('chat.newChat')}
                 </button>
               )}
             </div>
           </div>
 
-          {geminiStatus && !geminiStatus.gemini_configured && (
-            <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
-              <strong>Enable Real Google Gemini:</strong> Get a free API key at{' '}
-              <span className="font-mono font-semibold">aistudio.google.com/apikey</span>, paste it as{' '}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono">GEMINI_API_KEY=...</code> in{' '}
-              <code className="rounded bg-white px-1.5 py-0.5 font-mono">backend/.env</code>, and restart the backend server.
-            </div>
-          )}
-
           <div className="flex-1 space-y-4 overflow-y-auto py-4 pr-1">
             {messages.length === 0 && (
               <div className="space-y-4 py-4">
                 <div className="space-y-1">
-                  <p className="text-lg font-extrabold text-agro-900">
-                    Ask Krishi Sahayak anything about your crops
-                  </p>
-                  <p className="text-xs text-earth-700">
-                    Supports multi-turn conversation, streaming answers, leaf/soil image uploads, and English, Hindi, or Bengali responses.
-                  </p>
+                  <p className="text-lg font-extrabold text-agro-900">{t('chat.emptyHeading')}</p>
+                  <p className="text-xs text-earth-700">{t('chat.emptyDesc')}</p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {Array.isArray(quickPrompts) &&
@@ -446,7 +457,7 @@ export default function WeatherAndChatPage() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={m.imagePreview}
-                    alt="Attached crop photo"
+                    alt={t('chat.attachPhoto')}
                     className="mb-2 max-h-40 rounded-xl border border-white/20 object-contain"
                   />
                 )}
@@ -457,7 +468,7 @@ export default function WeatherAndChatPage() {
                 ) : (
                   <div className="flex items-center gap-2 text-xs font-semibold text-agro-700">
                     <Sparkles className="h-4 w-4 animate-pulse" />
-                    <span>Gemini is thinking...</span>
+                    <span>{t('chat.thinking')}</span>
                   </div>
                 )}
 
@@ -465,10 +476,10 @@ export default function WeatherAndChatPage() {
                   <div className="mt-2.5 flex items-center justify-between border-t border-earth-200/70 pt-2 text-[10px] text-earth-700">
                     <span>
                       {m.mode === 'gemini_live'
-                        ? `Google Gemini (${m.model || 'gemini-2.5-flash'})`
+                        ? t('chat.sourceGemini', { model: m.model || 'gemini-2.5-flash' })
                         : m.mode === 'error'
-                        ? 'Gemini API Error'
-                        : 'Local Agronomy Knowledge Mode'}
+                        ? t('chat.sourceError')
+                        : t('chat.sourceLocal')}
                     </span>
                     <button
                       type="button"
@@ -477,11 +488,11 @@ export default function WeatherAndChatPage() {
                     >
                       {copiedId === m.id ? (
                         <>
-                          <Check className="h-3 w-3 text-agro-700" /> Copied
+                          <Check className="h-3 w-3 text-agro-700" /> {t('chat.copied')}
                         </>
                       ) : (
                         <>
-                          <Copy className="h-3 w-3" /> Copy
+                          <Copy className="h-3 w-3" /> {t('chat.copy')}
                         </>
                       )}
                     </button>
@@ -495,8 +506,12 @@ export default function WeatherAndChatPage() {
           {attachedImage && (
             <div className="mb-2 flex items-center gap-2 rounded-xl border border-agro-200 bg-agro-50 p-2 text-xs">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={attachedImage.base64} alt="Preview" className="h-10 w-10 rounded-lg object-cover" />
-              <span className="flex-1 font-semibold text-agro-900">Image attached for Gemini Vision</span>
+              <img
+                src={attachedImage.base64}
+                alt={t('chat.attachPhoto')}
+                className="h-10 w-10 rounded-lg object-cover"
+              />
+              <span className="flex-1 font-semibold text-agro-900">{t('chat.imageAttached')}</span>
               <button
                 type="button"
                 onClick={() => setAttachedImage(null)}
@@ -524,7 +539,7 @@ export default function WeatherAndChatPage() {
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              title="Attach crop or soil photo"
+              title={t('chat.attachPhoto')}
               className="rounded-xl border border-agro-200 bg-agro-50 p-2.5 text-agro-800 hover:bg-agro-100"
             >
               <ImagePlus className="h-4 w-4" />

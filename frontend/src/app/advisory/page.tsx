@@ -14,12 +14,20 @@ import {
 import { offlineStorage } from '@/lib/offlineStorage';
 import { FertilizerBagChart, SoilNpkChart } from '@/components/charts/AdvisoryCharts';
 import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
+import { useApp } from '@/components/providers/AppProviders';
+import {
+  localizeCrop,
+  localizeDistrict,
+  localizeSoilType,
+  localizeState,
+} from '@/lib/i18nHelpers';
 
 const DISTRICTS = soilDistrictsRaw as DistrictSoilItem[];
 const CROPS = cropAdvisoryRaw as CropAdvisoryBaseline[];
 
 export default function AdvisoryPage() {
   const { t } = useTranslation();
+  const { language } = useApp();
 
   const states = useMemo(() => Array.from(new Set(DISTRICTS.map((d) => d.state))).sort(), []);
   const [selectedState, setSelectedState] = useState('Karnataka');
@@ -105,7 +113,7 @@ export default function AdvisoryPage() {
             >
               {states.map((st) => (
                 <option key={st} value={st}>
-                  {st}
+                  {localizeState(st, t)}
                 </option>
               ))}
             </select>
@@ -123,7 +131,7 @@ export default function AdvisoryPage() {
             >
               {districtsInState.map((d) => (
                 <option key={d.district} value={d.district}>
-                  {d.district}
+                  {localizeDistrict(d.district, language)}
                 </option>
               ))}
             </select>
@@ -141,7 +149,7 @@ export default function AdvisoryPage() {
             >
               {CROPS.map((c) => (
                 <option key={c.crop_name} value={c.crop_name}>
-                  {c.crop_name}
+                  {localizeCrop(c.crop_name, t)}
                 </option>
               ))}
             </select>
@@ -172,34 +180,51 @@ export default function AdvisoryPage() {
             {t('advisory.soilHealthTitle')}
           </h2>
           <p className="text-xs text-earth-700">
-            {activeSoil.district}, {activeSoil.state} • {activeSoil.soil_type}
+            {localizeDistrict(activeSoil.district, language)}, {localizeState(activeSoil.state, t)} •{' '}
+            {localizeSoilType(activeSoil.soil_type, t)}
           </p>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded-xl bg-agro-50 p-3">
-              <p className="text-earth-700">Nitrogen (N)</p>
+              <p className="text-earth-700">{t('advisory.nitrogen')}</p>
               <p className="text-lg font-extrabold text-agro-900">
-                {activeSoil.nitrogen_kg_ha} kg/ha
+                {activeSoil.nitrogen_kg_ha} {t('common.kgHa')}
               </p>
-              <span className="font-semibold text-agro-700">{activeSoil.n_status}</span>
+              <span className="font-semibold text-agro-700">
+                {t(`advisory.soilStatuses.${activeSoil.n_status}`, {
+                  defaultValue: activeSoil.n_status,
+                })}
+              </span>
             </div>
             <div className="rounded-xl bg-agro-50 p-3">
-              <p className="text-earth-700">Phosphorus (P)</p>
+              <p className="text-earth-700">{t('advisory.phosphorus')}</p>
               <p className="text-lg font-extrabold text-agro-900">
-                {activeSoil.phosphorus_kg_ha} kg/ha
+                {activeSoil.phosphorus_kg_ha} {t('common.kgHa')}
               </p>
-              <span className="font-semibold text-agro-700">{activeSoil.p_status}</span>
+              <span className="font-semibold text-agro-700">
+                {t(`advisory.soilStatuses.${activeSoil.p_status}`, {
+                  defaultValue: activeSoil.p_status,
+                })}
+              </span>
             </div>
             <div className="rounded-xl bg-agro-50 p-3">
-              <p className="text-earth-700">Potassium (K)</p>
+              <p className="text-earth-700">{t('advisory.potassium')}</p>
               <p className="text-lg font-extrabold text-agro-900">
-                {activeSoil.potassium_kg_ha} kg/ha
+                {activeSoil.potassium_kg_ha} {t('common.kgHa')}
               </p>
-              <span className="font-semibold text-agro-700">{activeSoil.k_status}</span>
+              <span className="font-semibold text-agro-700">
+                {t(`advisory.soilStatuses.${activeSoil.k_status}`, {
+                  defaultValue: activeSoil.k_status,
+                })}
+              </span>
             </div>
             <div className="rounded-xl bg-harvest-50 p-3">
-              <p className="text-earth-700">Soil pH</p>
+              <p className="text-earth-700">{t('advisory.soilPh')}</p>
               <p className="text-lg font-extrabold text-earth-900">{activeSoil.ph}</p>
-              <span className="font-semibold text-harvest-700">{activeSoil.ph_status}</span>
+              <span className="font-semibold text-harvest-700">
+                {t(`advisory.soilStatuses.${activeSoil.ph_status}`, {
+                  defaultValue: activeSoil.ph_status,
+                })}
+              </span>
             </div>
           </div>
         </div>
@@ -213,10 +238,12 @@ export default function AdvisoryPage() {
             <div className="flex items-center justify-between rounded-xl bg-agro-50 p-3">
               <div>
                 <p className="font-bold text-agro-900">{t('advisory.urea')}</p>
-                <p className="text-earth-700">50% basal + 25% + 25% splits</p>
+                <p className="text-earth-700">{t('advisory.ureaSplit')}</p>
               </div>
               <div className="text-right">
-                <p className="text-base font-extrabold text-agro-800">{fertilizer.ureaKg} kg</p>
+                <p className="text-base font-extrabold text-agro-800">
+                  {fertilizer.ureaKg} {t('common.kg')}
+                </p>
                 <p className="font-semibold text-agro-700">
                   {fertilizer.ureaBags} {t('advisory.bags')}
                 </p>
@@ -226,10 +253,12 @@ export default function AdvisoryPage() {
             <div className="flex items-center justify-between rounded-xl bg-harvest-50 p-3">
               <div>
                 <p className="font-bold text-earth-900">{t('advisory.ssp')}</p>
-                <p className="text-earth-700">100% basal root-zone incorporation</p>
+                <p className="text-earth-700">{t('advisory.sspSplit')}</p>
               </div>
               <div className="text-right">
-                <p className="text-base font-extrabold text-earth-900">{fertilizer.sspKg} kg</p>
+                <p className="text-base font-extrabold text-earth-900">
+                  {fertilizer.sspKg} {t('common.kg')}
+                </p>
                 <p className="font-semibold text-harvest-700">
                   {fertilizer.sspBags} {t('advisory.bags')}
                 </p>
@@ -239,10 +268,12 @@ export default function AdvisoryPage() {
             <div className="flex items-center justify-between rounded-xl bg-earth-50 p-3">
               <div>
                 <p className="font-bold text-earth-900">{t('advisory.mop')}</p>
-                <p className="text-earth-700">75% basal + 25% flowering split</p>
+                <p className="text-earth-700">{t('advisory.mopSplit')}</p>
               </div>
               <div className="text-right">
-                <p className="text-base font-extrabold text-earth-900">{fertilizer.mopKg} kg</p>
+                <p className="text-base font-extrabold text-earth-900">
+                  {fertilizer.mopKg} {t('common.kg')}
+                </p>
                 <p className="font-semibold text-earth-700">
                   {fertilizer.mopBags} {t('advisory.bags')}
                 </p>
@@ -257,9 +288,15 @@ export default function AdvisoryPage() {
             {t('advisory.yieldTitle')}
           </h2>
           <div className="rounded-2xl bg-agro-700 p-4 text-white">
-            <p className="text-xs text-agro-100">{activeCrop.crop_name} • {safeArea} ha</p>
-            <p className="mt-1 text-3xl font-extrabold">{yieldEst.estimatedTonnes} tonnes</p>
-            <p className="text-xs text-agro-100">({yieldEst.estimatedQuintals} quintals)</p>
+            <p className="text-xs text-agro-100">
+              {localizeCrop(activeCrop.crop_name, t)} • {safeArea} {t('common.ha')}
+            </p>
+            <p className="mt-1 text-3xl font-extrabold">
+              {yieldEst.estimatedTonnes} {t('common.tonnes')}
+            </p>
+            <p className="text-xs text-agro-100">
+              ({yieldEst.estimatedQuintals} {t('common.quintals')})
+            </p>
           </div>
           <div className="rounded-xl bg-agro-50 p-3 text-xs space-y-1">
             <p className="font-bold text-agro-900 flex items-center gap-1">
@@ -267,8 +304,8 @@ export default function AdvisoryPage() {
               {t('advisory.formulaLabel')}
             </p>
             <p className="text-earth-800">
-              {safeArea} ha × {activeCrop.base_yield_t_ha} t/ha × {yieldEst.soilQualityFactor} (Soil
-              Factor)
+              {safeArea} {t('common.ha')} × {activeCrop.base_yield_t_ha} {t('common.tonnes')}/
+              {t('common.ha')} × {yieldEst.soilQualityFactor} ({t('advisory.soilFactor')})
             </p>
             <p className="text-[11px] text-earth-700">
               N: {yieldEst.factors.nFactor} • P: {yieldEst.factors.pFactor} • K:{' '}

@@ -2,9 +2,20 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { AppProviders } from '@/components/providers/AppProviders';
 import { Navbar } from '@/components/layout/Navbar';
+import DashboardPage from '@/app/page';
 
-describe('LanguageSwitcher (EN / HI / BN)', () => {
-  it('switches UI text across English, Hindi, and Bengali', () => {
+const LANGUAGE_CASES = [
+  { code: 'en', scanLabel: 'CropScan', brandLabel: 'AgroNavis' },
+  { code: 'hi', scanLabel: 'फसल स्कैन', brandLabel: 'एग्रोनाविस' },
+  { code: 'bn', scanLabel: 'ফসল স্ক্যান', brandLabel: 'এগ্রোনাভিস' },
+  { code: 'kn', scanLabel: 'ಬೆಳೆ ಸ್ಕ್ಯಾನ್', brandLabel: 'ಆಗ್ರೋನಾವಿಸ್' },
+  { code: 'te', scanLabel: 'పంట స్కాన్', brandLabel: 'ఆగ్రోనావిస్' },
+  { code: 'ta', scanLabel: 'பயிர் ஸ்கேன்', brandLabel: 'அக்ரோநாவிஸ்' },
+  { code: 'ml', scanLabel: 'വിള സ്കാൻ', brandLabel: 'അഗ്രോനാവിസ്' },
+];
+
+describe('LanguageSwitcher (7 Indian languages) & Dashboard cleanup', () => {
+  it('switches UI text cleanly across EN, HI, BN, KN, TE, TA, and ML', () => {
     render(
       <AppProviders>
         <Navbar />
@@ -12,15 +23,31 @@ describe('LanguageSwitcher (EN / HI / BN)', () => {
     );
 
     const select = screen.getByLabelText('Language switcher') as HTMLSelectElement;
-    expect(select.value).toBe('en');
-    expect(screen.getAllByText('CropScan').length).toBeGreaterThan(0);
+    expect(select.options).toHaveLength(7);
 
-    fireEvent.change(select, { target: { value: 'hi' } });
-    expect(select.value).toBe('hi');
-    expect(screen.getAllByText('फसल स्कैन').length).toBeGreaterThan(0);
+    for (const item of LANGUAGE_CASES) {
+      fireEvent.change(select, { target: { value: item.code } });
+      expect(select.value).toBe(item.code);
+      expect(screen.getAllByText(item.scanLabel).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(item.brandLabel).length).toBeGreaterThan(0);
+      expect(document.documentElement.lang).toBe(item.code);
+    }
 
-    fireEvent.change(select, { target: { value: 'bn' } });
-    expect(select.value).toBe('bn');
-    expect(screen.getAllByText('ফসল স্ক্যান').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Disease Wiki/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/SDG/i)).not.toBeInTheDocument();
+  });
+
+  it('renders Dashboard without UN SDG blocks and translates dashboard hero text', () => {
+    render(
+      <AppProviders>
+        <Navbar />
+        <DashboardPage />
+      </AppProviders>
+    );
+
+    expect(screen.queryByText(/UN SDG/i)).not.toBeInTheDocument();
+    const select = screen.getByLabelText('Language switcher') as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'kn' } });
+    expect(screen.getAllByText('ಬೆಳೆ ಸ್ಕ್ಯಾನ್').length).toBeGreaterThan(0);
   });
 });

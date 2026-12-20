@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS public.farmers (
     full_name text NOT NULL DEFAULT '',
     email text,
     phone text,
-    preferred_language text NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'hi', 'bn')),
+    preferred_language text NOT NULL DEFAULT 'en' CHECK (preferred_language IN ('en', 'hi', 'bn', 'kn', 'te', 'ta', 'ml')),
     state text DEFAULT 'Karnataka',
     district text DEFAULT 'Davanagere',
     created_at timestamptz NOT NULL DEFAULT now(),

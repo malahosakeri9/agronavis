@@ -8,18 +8,29 @@ import { computePolygonMetrics } from '@/lib/agriculture';
 import { LocalFarmRecord, LocalFieldRecord, offlineStorage } from '@/lib/offlineStorage';
 import { apiFetch } from '@/lib/apiClient';
 import { useApp } from '@/components/providers/AppProviders';
+import {
+  localizeCrop,
+  localizeDistrict,
+  localizeState,
+  localizeTaskTitle,
+} from '@/lib/i18nHelpers';
 import cropAdvisory from '@/data/crop_advisory.json';
 import soilDistricts from '@/data/district_soil.json';
+
+function MapLoadingFallback() {
+  const { t } = useTranslation();
+  return (
+    <div className="flex h-[340px] items-center justify-center rounded-2xl border border-agro-200 bg-agro-50 text-xs font-semibold text-agro-900">
+      {t('farms.mapLoading')}
+    </div>
+  );
+}
 
 const LeafletFieldMapper = dynamic(
   () => import('@/components/map/LeafletFieldMapper').then((m) => m.LeafletFieldMapper),
   {
     ssr: false,
-    loading: () => (
-      <div className="flex h-[340px] items-center justify-center rounded-2xl border border-agro-200 bg-agro-50 text-xs font-semibold text-agro-900">
-        Loading interactive Leaflet map...
-      </div>
-    ),
+    loading: () => <MapLoadingFallback />,
   }
 );
 
@@ -39,6 +50,8 @@ interface TaskItem {
   status: string;
   priority: string;
   description?: string;
+  stage_index?: number;
+  crop_name?: string;
 }
 
 function buildLocalTaskTimeline(farmId: string, cropName: string, sowingDateStr: string): TaskItem[] {
@@ -63,13 +76,15 @@ function buildLocalTaskTimeline(farmId: string, cropName: string, sowingDateStr:
       due_date: d.toISOString().slice(0, 10),
       status: 'pending',
       priority: st.priority,
+      stage_index: idx,
+      crop_name: cropName,
     };
   });
 }
 
 export default function FarmsPage() {
   const { t } = useTranslation();
-  const { isOnline, sessionUser } = useApp();
+  const { isOnline, language, sessionUser } = useApp();
 
   const states = useMemo(() => Array.from(new Set(soilDistricts.map((d) => d.state))).sort(), []);
 
@@ -319,7 +334,7 @@ export default function FarmsPage() {
               >
                 {states.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {localizeState(s, t)}
                   </option>
                 ))}
               </select>
@@ -330,7 +345,7 @@ export default function FarmsPage() {
               >
                 {districtsForSelectedState.map((d) => (
                   <option key={d} value={d}>
-                    {d}
+                    {localizeDistrict(d, language)}
                   </option>
                 ))}
               </select>
@@ -353,9 +368,11 @@ export default function FarmsPage() {
           </form>
 
           <div className="rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-3">
-            <h3 className="text-sm font-bold text-agro-900">Your Farms ({farms.length})</h3>
+            <h3 className="text-sm font-bold text-agro-900">
+              {t('farms.yourFarms', { count: farms.length })}
+            </h3>
             {farms.length === 0 ? (
-              <p className="text-xs text-earth-700">Add a farm above to link fields and crop timelines.</p>
+              <p className="text-xs text-earth-700">{t('farms.emptyFarms')}</p>
             ) : (
               <div className="space-y-2">
                 {farms.map((f) => (
@@ -371,7 +388,8 @@ export default function FarmsPage() {
                   >
                     <p className="font-bold text-agro-900">{f.name}</p>
                     <p className="text-earth-700">
-                      {f.district}, {f.state} • {f.total_area_ha} ha
+                      {localizeDistrict(f.district, language)}, {localizeState(f.state, t)} •{' '}
+                      {f.total_area_ha} {t('common.ha')}
                     </p>
                   </button>
                 ))}
@@ -433,7 +451,7 @@ export default function FarmsPage() {
               onClick={() => void handleSaveField()}
               className="rounded-xl bg-agro-700 px-4 py-2 text-xs font-bold text-white hover:bg-agro-800 disabled:opacity-50"
             >
-              {t('farms.saveField')} ({polyMetrics.areaHectares} ha)
+              {t('farms.saveField')} ({polyMetrics.areaHectares} {t('common.ha')})
             </button>
           </div>
 
@@ -447,7 +465,7 @@ export default function FarmsPage() {
                   <div>
                     <p className="font-bold text-agro-900">{fl.name}</p>
                     <p className="text-earth-700">
-                      {fl.area_hectares} ha ({fl.area_acres} acres)
+                      {fl.area_hectares} {t('common.ha')} ({fl.area_acres} {t('common.acres')})
                     </p>
                   </div>
                 </div>
@@ -483,7 +501,9 @@ export default function FarmsPage() {
               className="flex flex-wrap items-end gap-3"
             >
               <div>
-                <label className="block text-xs font-bold text-earth-800 mb-1">Crop</label>
+                <label className="block text-xs font-bold text-earth-800 mb-1">
+                  {t('common.crop')}
+                </label>
                 <select
                   value={cropName}
                   onChange={(e) => setCropName(e.target.value)}
@@ -491,7 +511,7 @@ export default function FarmsPage() {
                 >
                   {cropAdvisory.map((c) => (
                     <option key={c.crop_name} value={c.crop_name}>
-                      {c.crop_name}
+                      {localizeCrop(c.crop_name, t)}
                     </option>
                   ))}
                 </select>
@@ -517,8 +537,10 @@ export default function FarmsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {crops.map((c, idx) => (
                 <div key={String(c.id || idx)} className="rounded-xl bg-agro-50 p-3 text-xs">
-                  <p className="font-bold text-agro-900">{String(c.crop_name)}</p>
-                  <p className="text-earth-700">Sown: {String(c.sowing_date)}</p>
+                  <p className="font-bold text-agro-900">{localizeCrop(String(c.crop_name), t)}</p>
+                  <p className="text-earth-700">
+                    {t('common.sown')}: {String(c.sowing_date)}
+                  </p>
                 </div>
               ))}
             </div>
@@ -528,9 +550,7 @@ export default function FarmsPage() {
         {activeTab === 'tasks' && (
           <div className="space-y-2">
             {tasks.length === 0 ? (
-              <p className="text-xs text-earth-700">
-                Add a crop in the Crops tab to auto-generate sowing, irrigation, fertilizer, scouting, and harvesting tasks.
-              </p>
+              <p className="text-xs text-earth-700">{t('farms.emptyTasks')}</p>
             ) : (
               tasks.map((tk) => (
                 <button
@@ -551,15 +571,16 @@ export default function FarmsPage() {
                           tk.status === 'completed' ? 'line-through text-earth-700' : 'text-agro-900'
                         }`}
                       >
-                        {tk.title}
+                        {localizeTaskTitle(tk, t)}
                       </p>
                       <p className="text-[11px] text-earth-700">
-                        {tk.task_type.toUpperCase()} • Due {tk.due_date}
+                        {t(`farms.taskTypes.${tk.task_type}`, { defaultValue: tk.task_type })} •{' '}
+                        {t('common.due')} {tk.due_date}
                       </p>
                     </div>
                   </div>
                   <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-agro-800 border border-agro-200">
-                    {tk.status}
+                    {t(`farms.taskStatus.${tk.status}`, { defaultValue: tk.status })}
                   </span>
                 </button>
               ))
@@ -572,7 +593,7 @@ export default function FarmsPage() {
             <form onSubmit={(e) => void handleAddEquipment(e)} className="flex flex-wrap gap-2">
               <input
                 type="text"
-                placeholder="Equipment name (e.g. Battery Knapsack Sprayer)"
+                placeholder={t('farms.equipPlaceholder')}
                 value={equipName}
                 onChange={(e) => setEquipName(e.target.value)}
                 className="flex-1 min-w-[220px] rounded-xl border border-agro-200 px-3 py-2 text-sm"
@@ -582,10 +603,10 @@ export default function FarmsPage() {
                 onChange={(e) => setEquipCat(e.target.value)}
                 className="rounded-xl border border-agro-200 px-3 py-2 text-sm"
               >
-                <option value="Sprayer">Sprayer</option>
-                <option value="Tractor">Tractor</option>
-                <option value="Irrigation">Drip / Pump</option>
-                <option value="Tillage">Tillage</option>
+                <option value="Sprayer">{t('farms.categories.Sprayer')}</option>
+                <option value="Tractor">{t('farms.categories.Tractor')}</option>
+                <option value="Irrigation">{t('farms.categories.Irrigation')}</option>
+                <option value="Tillage">{t('farms.categories.Tillage')}</option>
               </select>
               <button
                 type="submit"
@@ -599,7 +620,11 @@ export default function FarmsPage() {
               {equipment.map((eq, idx) => (
                 <div key={String(eq.id || idx)} className="rounded-xl bg-earth-50 p-3 text-xs">
                   <p className="font-bold text-agro-900">{String(eq.name)}</p>
-                  <p className="text-earth-700">{String(eq.category)}</p>
+                  <p className="text-earth-700">
+                    {t(`farms.categories.${String(eq.category)}`, {
+                      defaultValue: String(eq.category),
+                    })}
+                  </p>
                 </div>
               ))}
             </div>
@@ -616,7 +641,7 @@ export default function FarmsPage() {
               >
                 {cropAdvisory.map((c) => (
                   <option key={c.crop_name} value={c.crop_name}>
-                    {c.crop_name}
+                    {localizeCrop(c.crop_name, t)}
                   </option>
                 ))}
               </select>
@@ -625,7 +650,7 @@ export default function FarmsPage() {
                 step="0.1"
                 value={yieldTonnes}
                 onChange={(e) => setYieldTonnes(e.target.value)}
-                placeholder="Tonnes harvested"
+                placeholder={t('farms.yieldPlaceholder')}
                 className="w-36 rounded-xl border border-agro-200 px-3 py-2 text-sm"
               />
               <button
@@ -638,9 +663,9 @@ export default function FarmsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {yields.map((y, idx) => (
                 <div key={String(y.id || idx)} className="rounded-xl bg-agro-50 p-3 text-xs">
-                  <p className="font-bold text-agro-900">{String(y.crop_name)}</p>
+                  <p className="font-bold text-agro-900">{localizeCrop(String(y.crop_name), t)}</p>
                   <p className="text-earth-700">
-                    {String(y.actual_yield_tonnes)} tonnes ({String(y.harvest_year)})
+                    {String(y.actual_yield_tonnes)} {t('common.tonnes')} ({String(y.harvest_year)})
                   </p>
                 </div>
               ))}

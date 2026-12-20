@@ -134,7 +134,7 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
-    language: Literal["en", "hi", "bn"] = "en"
+    language: Literal["en", "hi", "bn", "kn", "te", "ta", "ml"] = "en"
     farm_context: Optional[dict[str, Any]] = None
     recent_scan: Optional[dict[str, Any]] = None
     image_base64: Optional[str] = None

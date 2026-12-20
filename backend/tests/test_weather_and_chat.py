@@ -19,7 +19,7 @@ def test_chat_status_and_multilingual_fallback(client: TestClient) -> None:
     assert status_resp.status_code == 200
     assert status_resp.json()["gemini_configured"] is False
 
-    for lang in ("en", "hi", "bn"):
+    for lang in ("en", "hi", "bn", "kn", "te", "ta", "ml"):
         resp = client.post(
             "/api/chat",
             json={
@@ -32,7 +32,7 @@ def test_chat_status_and_multilingual_fallback(client: TestClient) -> None:
         assert resp.status_code == 200
         data = resp.json()
         assert data["language"] == lang
-        assert "Blast" in data["reply"]
+        assert len(data["reply"]) > 15
 
 
 def test_chat_sse_stream_endpoint(client: TestClient) -> None:

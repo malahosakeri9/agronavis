@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import {
-  BookOpen,
   Camera,
   CloudSun,
   Home,
@@ -28,7 +27,6 @@ const NAV_ITEMS = [
   { href: '/advisory', key: 'nav.advisory', icon: Sprout },
   { href: '/chat', key: 'nav.chat', icon: CloudSun },
   { href: '/community', key: 'nav.community', icon: Users },
-  { href: '/wiki', key: 'nav.wiki', icon: BookOpen },
 ];
 
 export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
@@ -75,7 +73,7 @@ export function Navbar() {
                 {t('brand.name')}
               </span>
               <span className="hidden sm:block text-[11px] font-medium text-agro-700">
-                {t('brand.sdgTag')}
+                {t('brand.shortSubtitle')}
               </span>
             </div>
           </Link>
@@ -116,7 +114,7 @@ export function Navbar() {
               ) : (
                 <WifiOff className="h-3.5 w-3.5 text-amber-800" />
               )}
-              <span className="hidden sm:inline">{isOnline ? 'Online' : 'Offline'}</span>
+              <span className="hidden sm:inline">{isOnline ? t('common.online') : t('common.offline')}</span>
             </button>
 
             <LanguageSwitcher />
@@ -148,35 +146,22 @@ export function Navbar() {
         aria-label="Mobile navigation"
         className="fixed bottom-0 left-0 right-0 z-40 border-t border-agro-200 bg-white/95 backdrop-blur lg:hidden"
       >
-        <div className="grid grid-cols-5 gap-1 px-1 py-1.5">
-          {[NAV_ITEMS[0], NAV_ITEMS[1], NAV_ITEMS[2], NAV_ITEMS[3], NAV_ITEMS[4]].map(
-            ({ href, key, icon: Icon }) => {
-              const active = pathname === href;
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  className={`flex flex-col items-center justify-center rounded-lg py-1 text-[10px] font-semibold ${
-                    active ? 'bg-agro-700 text-white' : 'text-earth-800'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 mb-0.5" />
-                  <span className="truncate max-w-full px-1">{t(key)}</span>
-                </Link>
-              );
-            }
-          )}
-        </div>
-        <div className="flex items-center justify-around border-t border-agro-100 bg-agro-50/70 py-1 text-[10px] font-semibold text-agro-900">
-          {[NAV_ITEMS[5], NAV_ITEMS[6]].map(({ href, key }) => (
-            <Link
-              key={href}
-              href={href}
-              className={`px-2 py-0.5 rounded ${pathname === href ? 'bg-agro-700 text-white' : ''}`}
-            >
-              {t(key)}
-            </Link>
-          ))}
+        <div className="grid grid-cols-6 gap-1 px-1 py-1.5">
+          {NAV_ITEMS.map(({ href, key, icon: Icon }) => {
+            const active = pathname === href;
+            return (
+              <Link
+                key={href}
+                href={href}
+                className={`flex flex-col items-center justify-center rounded-lg py-1 text-[10px] font-semibold ${
+                  active ? 'bg-agro-700 text-white' : 'text-earth-800'
+                }`}
+              >
+                <Icon className="h-4 w-4 mb-0.5" />
+                <span className="truncate max-w-full px-1">{t(key)}</span>
+              </Link>
+            );
+          })}
         </div>
       </nav>
     </>

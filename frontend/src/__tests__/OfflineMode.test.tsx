@@ -13,11 +13,11 @@ describe('OfflineMode toggle & OfflineInstallBanner', () => {
       </AppProviders>
     );
 
-    const toggleBtn = screen.getByTitle(/Test Offline Mode/i);
+    const toggleBtn = screen.getByTitle(/Switch Online \/ Offline Mode/i);
     fireEvent.click(toggleBtn);
 
     expect(
-      screen.getByText(/Offline Mode — Browser ONNX AI & IndexedDB Active/i)
+      screen.getByText(/Offline Mode — Browser AI & Local Storage Active/i)
     ).toBeInTheDocument();
   });
 });

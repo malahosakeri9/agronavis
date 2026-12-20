@@ -20,6 +20,12 @@ import { apiFetch } from '@/lib/apiClient';
 import { runOfflineOnnxDiagnosis } from '@/lib/onnxInference';
 import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
 import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
+import {
+  localizeCrop,
+  localizeDisease,
+  localizePathogen,
+  localizeSeverity,
+} from '@/lib/i18nHelpers';
 
 interface DiagnosisResponse {
   status: 'diagnosed' | 'rejected';
@@ -70,7 +76,7 @@ interface DiagnosisResponse {
 
 export default function CropScanPage() {
   const { t } = useTranslation();
-  const { isOnline, refreshPendingCount } = useApp();
+  const { isOnline, language, refreshPendingCount } = useApp();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -144,7 +150,7 @@ export default function CropScanPage() {
         setHistory(updated);
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to analyze leaf image.');
+      setErrorMsg(err instanceof Error ? err.message : t('scan.previewPlaceholder'));
     } finally {
       setLoading(false);
     }
@@ -224,13 +230,13 @@ export default function CropScanPage() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={previewUrl}
-                  alt="Selected crop leaf preview"
+                  alt={t('scan.captureTitle')}
                   className="max-h-64 w-full object-contain"
                 />
               </div>
             ) : (
               <div className="flex h-44 items-center justify-center rounded-2xl bg-earth-50 border border-earth-200 text-xs text-earth-700 px-6 text-center">
-                Select or capture a close-up photo of a crop leaf in daylight for 6-stage analysis.
+                {t('scan.previewPlaceholder')}
               </div>
             )}
 
@@ -294,14 +300,19 @@ export default function CropScanPage() {
                 <div>
                   <h2 className="text-lg font-extrabold">{t('scan.noCropFound')}</h2>
                   <p className="text-xs font-semibold text-red-700">
-                    Stage 3 Non-Plant Score:{' '}
-                    {(
-                      Math.max(
-                        result.clip_check?.non_plant_max_score ?? 0.9,
-                        result.clip_check?.non_plant_total_score ?? 0
-                      ) * 100
-                    ).toFixed(1)}
-                    % ({result.clip_check?.method === 'clip_vit_b32' ? 'CLIP ViT-B/32' : 'Offline Filter'})
+                    {t('scan.stage3Score', {
+                      score: (
+                        Math.max(
+                          result.clip_check?.non_plant_max_score ?? 0.9,
+                          result.clip_check?.non_plant_total_score ?? 0
+                        ) * 100
+                      ).toFixed(1),
+                    })}{' '}
+                    (
+                    {result.clip_check?.method === 'clip_vit_b32'
+                      ? t('scan.clipMethod')
+                      : t('scan.offlineMethod')}
+                    )
                   </p>
                 </div>
               </div>
@@ -314,23 +325,24 @@ export default function CropScanPage() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-agro-100 pb-4">
                 <div>
                   <span className="inline-block rounded-full bg-agro-100 px-3 py-1 text-xs font-bold text-agro-900">
-                    {result.prediction.crop_name} • {result.prediction.pathogen_type}
+                    {localizeCrop(result.prediction.crop_name, t)} •{' '}
+                    {localizePathogen(result.prediction.pathogen_type, t)}
                   </span>
                   <h2 className="mt-2 text-2xl font-extrabold text-agro-900">
-                    {result.prediction.disease_name}
+                    {localizeDisease(result.prediction.disease_name, t)}
                   </h2>
                   <p className="text-xs text-earth-700">
-                    Mode: {result.inference_mode === 'online' ? 'Cloud FastAPI' : 'Offline ONNX WASM'} •
-                    Input Tensor: 1×3×224×224 (ImageNet normalized)
+                    {t('scan.modeLabel')}:{' '}
+                    {result.inference_mode === 'online' ? t('scan.cloudAi') : t('scan.offlineWasm')}
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs font-bold uppercase text-earth-700">Confidence</p>
+                  <p className="text-xs font-bold uppercase text-earth-700">{t('common.confidence')}</p>
                   <p className="text-3xl font-extrabold text-agro-800">
                     {(result.prediction.confidence * 100).toFixed(1)}%
                   </p>
                   <span className="inline-block rounded-md bg-earth-100 px-2 py-0.5 text-[11px] font-bold text-earth-800">
-                    Severity: {result.prediction.severity}
+                    {t('common.severity')}: {localizeSeverity(result.prediction.severity, t)}
                   </span>
                 </div>
               </div>
@@ -340,7 +352,11 @@ export default function CropScanPage() {
                   <AlertTriangle className="h-5 w-5 text-amber-700 shrink-0 mt-0.5" />
                   <div className="text-xs space-y-1 text-amber-950">
                     <p className="font-extrabold">{t('scan.lowConfidenceTitle')}</p>
-                    <p>{result.prediction.confidence_notice || t('scan.lowConfidenceBody')}</p>
+                    <p>
+                      {language === 'en'
+                        ? result.prediction.confidence_notice || t('scan.lowConfidenceBody')
+                        : t('scan.lowConfidenceBody')}
+                    </p>
                   </div>
                 </div>
               )}
@@ -351,29 +367,69 @@ export default function CropScanPage() {
                 </p>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div className="rounded-2xl bg-agro-50 p-4 space-y-1">
-                  <p className="font-extrabold text-agro-900">{t('scan.symptoms')}</p>
-                  <p className="text-earth-800 leading-relaxed">{result.advisory.symptoms}</p>
-                </div>
-                <div className="rounded-2xl bg-agro-50 p-4 space-y-1">
-                  <p className="font-extrabold text-agro-900">{t('scan.treatment')}</p>
-                  <p className="text-earth-800 leading-relaxed">{result.advisory.treatment}</p>
-                </div>
-                <div className="rounded-2xl bg-earth-50 p-4 space-y-1">
-                  <p className="font-extrabold text-agro-900">{t('scan.organic')}</p>
-                  <p className="text-earth-800 leading-relaxed">{result.advisory.organic_remedy}</p>
-                </div>
-                <div className="rounded-2xl bg-earth-50 p-4 space-y-1">
-                  <p className="font-extrabold text-agro-900">{t('scan.chemical')}</p>
-                  <p className="text-earth-800 leading-relaxed">{result.advisory.chemical_remedy}</p>
-                </div>
-              </div>
+              {(() => {
+                const pathogenKey = result.prediction.is_healthy
+                  ? 'None'
+                  : result.prediction.pathogen_type || 'Fungal';
+                const symptomsText =
+                  language === 'en'
+                    ? result.advisory.symptoms
+                    : t(`pathogenAdvice.${pathogenKey}.symptoms`, {
+                        defaultValue: result.advisory.symptoms,
+                      });
+                const treatmentText =
+                  language === 'en'
+                    ? result.advisory.treatment
+                    : t(`pathogenAdvice.${pathogenKey}.treatment`, {
+                        defaultValue: result.advisory.treatment,
+                      });
+                const organicText =
+                  language === 'en'
+                    ? result.advisory.organic_remedy
+                    : t(`pathogenAdvice.${pathogenKey}.organic`, {
+                        defaultValue: result.advisory.organic_remedy,
+                      });
+                const chemicalText =
+                  language === 'en'
+                    ? result.advisory.chemical_remedy
+                    : t(`pathogenAdvice.${pathogenKey}.chemical`, {
+                        defaultValue: result.advisory.chemical_remedy,
+                      });
+                const preventionText =
+                  language === 'en'
+                    ? result.advisory.prevention
+                    : t(`pathogenAdvice.${pathogenKey}.prevention`, {
+                        defaultValue: result.advisory.prevention,
+                      });
 
-              <div className="rounded-2xl border border-agro-100 bg-agro-50/50 p-4 text-xs space-y-2">
-                <p className="font-bold text-agro-900">{t('scan.prevention')}</p>
-                <p className="text-earth-800">{result.advisory.prevention}</p>
-              </div>
+                return (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div className="rounded-2xl bg-agro-50 p-4 space-y-1">
+                        <p className="font-extrabold text-agro-900">{t('scan.symptoms')}</p>
+                        <p className="text-earth-800 leading-relaxed">{symptomsText}</p>
+                      </div>
+                      <div className="rounded-2xl bg-agro-50 p-4 space-y-1">
+                        <p className="font-extrabold text-agro-900">{t('scan.treatment')}</p>
+                        <p className="text-earth-800 leading-relaxed">{treatmentText}</p>
+                      </div>
+                      <div className="rounded-2xl bg-earth-50 p-4 space-y-1">
+                        <p className="font-extrabold text-agro-900">{t('scan.organic')}</p>
+                        <p className="text-earth-800 leading-relaxed">{organicText}</p>
+                      </div>
+                      <div className="rounded-2xl bg-earth-50 p-4 space-y-1">
+                        <p className="font-extrabold text-agro-900">{t('scan.chemical')}</p>
+                        <p className="text-earth-800 leading-relaxed">{chemicalText}</p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-agro-100 bg-agro-50/50 p-4 text-xs space-y-2">
+                      <p className="font-bold text-agro-900">{t('scan.prevention')}</p>
+                      <p className="text-earth-800">{preventionText}</p>
+                    </div>
+                  </>
+                );
+              })()}
 
               <div className="space-y-2">
                 <p className="text-xs font-bold text-earth-800">{t('scan.top3')}</p>
@@ -383,8 +439,12 @@ export default function CropScanPage() {
                       key={tp.class_key}
                       className="rounded-xl border border-agro-200 bg-agro-50 px-3 py-2 text-xs"
                     >
-                      <p className="font-bold text-agro-900 truncate">{tp.crop_name}</p>
-                      <p className="text-earth-700 truncate">{tp.disease_name}</p>
+                      <p className="font-bold text-agro-900 truncate">
+                        {localizeCrop(tp.crop_name, t)}
+                      </p>
+                      <p className="text-earth-700 truncate">
+                        {localizeDisease(tp.disease_name, t)}
+                      </p>
                       <p className="font-extrabold text-agro-700 mt-0.5">
                         {(tp.confidence * 100).toFixed(1)}%
                       </p>
@@ -399,10 +459,10 @@ export default function CropScanPage() {
           <div className="rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-3">
             <h3 className="flex items-center gap-2 text-sm font-bold text-agro-900">
               <History className="h-4 w-4 text-agro-700" />
-              Scan History (IndexedDB Cached)
+              {t('scan.historyTitle')}
             </h3>
             {history.length === 0 ? (
-              <p className="text-xs text-earth-700">No scans recorded on this device yet.</p>
+              <p className="text-xs text-earth-700">{t('scan.noHistory')}</p>
             ) : (
               <div className="space-y-2">
                 {history.slice(0, 6).map((item) => (
@@ -412,10 +472,13 @@ export default function CropScanPage() {
                   >
                     <div>
                       <p className="font-bold text-agro-900">
-                        {item.crop_name} — {item.disease_name}
+                        {localizeCrop(item.crop_name, t)} — {localizeDisease(item.disease_name, t)}
                       </p>
                       <p className="text-[11px] text-earth-700">
-                        {new Date(item.created_at).toLocaleString()} • {item.inference_mode}
+                        {new Date(item.created_at).toLocaleString()} •{' '}
+                        {item.inference_mode === 'online'
+                          ? t('scan.cloudAi')
+                          : t('scan.offlineWasm')}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -427,7 +490,7 @@ export default function CropScanPage() {
                           item.synced ? 'bg-agro-100 text-agro-800' : 'bg-amber-100 text-amber-900'
                         }`}
                       >
-                        {item.synced ? 'Synced' : 'Queued'}
+                        {item.synced ? t('scan.synced') : t('scan.queued')}
                       </span>
                     </div>
                   </div>
