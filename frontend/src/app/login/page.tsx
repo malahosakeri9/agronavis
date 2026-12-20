@@ -32,11 +32,12 @@ export default function LoginPage() {
     try {
       const sb = getSupabaseClient();
       if (!sb) {
-        // Local offline profile fallback when Supabase keys aren't set yet
+        // Local offline profile fallback scoped uniquely per farmer email
+        const normalizedEmail = email.trim().toLowerCase();
         const localSession = {
-          userId: 'local-farmer-profile',
-          email,
-          fullName: fullName || email.split('@')[0],
+          userId: `local:${normalizedEmail || 'farmer'}`,
+          email: email.trim(),
+          fullName: fullName.trim() || email.split('@')[0],
           cachedAt: new Date().toISOString(),
         };
         await offlineStorage.setCachedSession(localSession);

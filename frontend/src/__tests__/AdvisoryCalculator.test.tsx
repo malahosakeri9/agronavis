@@ -15,7 +15,7 @@ describe('AdvisoryPage (162 districts, Urea/SSP/MOP & 15-crop yield)', () => {
     expect(screen.getAllByText(/Urea \(46% N\)/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/SSP \(16% P₂O₅\)/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/MOP \(60% K₂O\)/i).length).toBeGreaterThan(0);
-    expect(screen.getByText(/Agricultural Decision-Aid Notice/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Agricultural Decision-Aid Notice/i)).not.toBeInTheDocument();
 
     const stateSelect = screen.getByLabelText(/Select State/i);
     fireEvent.change(stateSelect, { target: { value: 'Punjab' } });

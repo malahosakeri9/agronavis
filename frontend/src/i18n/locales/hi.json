@@ -51,6 +51,10 @@
     "dismiss": "बाद में",
     "pendingSync": "{{count}} ऑफ़लाइन स्कैन सिंक के लिए लंबित",
     "syncNow": "अभी सिंक करें",
+    "syncing": "सिंक हो रहा है...",
+    "syncSuccess": "{{count}} स्कैन सफलतापूर्वक सिंक हो गए।",
+    "syncFailed": "अभी सिंक नहीं हो सका। इंटरनेट जांचें और फिर प्रयास करें।",
+    "syncSignInRequired": "अपने खाते में स्कैन सिंक करने के लिए कृपया साइन इन करें।",
     "simulateOffline": "ऑनलाइन / ऑफ़लाइन मोड बदलें"
   },
   "disclaimers": {
@@ -254,9 +258,11 @@
     "statePlaceholder": "राज्य",
     "farmingTips": "मौसम अनुसार कृषि सुझाव",
     "weatherEmpty": "स्थानीय मौसम देखने के लिए मौसम ताज़ा करें दबाएं।",
+    "updatedAt": "अपडेट: {{time}}",
     "weatherSources": {
       "offline_fallback": "सहेजा गया अनुमान",
-      "openweathermap": "लाइव मौसम"
+      "openweathermap": "लाइव मौसम",
+      "open_meteo": "लाइव मौसम"
     },
     "weatherConditions": {
       "Clear": "साफ आसमान",

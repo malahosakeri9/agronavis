@@ -110,3 +110,47 @@ async def test_gemini_fallback_from_retired_model_and_thought_filtering(monkeypa
     assert "internal" not in joined
     assert _json.dumps({"done": True, "mode": "gemini_live", "model": "gemini-3.5-flash-lite"}) in joined
     assert any("gemini-2.5-flash:" in u for u in requested_urls)
+
+
+async def test_weather_open_meteo_live_provider(monkeypatch) -> None:
+    import httpx
+    from app.services import weather_service
+
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "api.open-meteo.com" in str(request.url):
+            return httpx.Response(
+                200,
+                json={
+                    "current": {
+                        "temperature_2m": 31.2,
+                        "relative_humidity_2m": 72,
+                        "precipitation": 0.0,
+                        "weather_code": 2,
+                        "wind_speed_10m": 10.8,
+                    },
+                    "daily": {
+                        "temperature_2m_max": [32.0, 31.0, 29.5],
+                        "relative_humidity_2m_mean": [70, 68, 82],
+                        "weather_code": [1, 0, 61],
+                    },
+                },
+                request=request,
+            )
+        return httpx.Response(404, request=request)
+
+    transport = httpx.MockTransport(handler)
+    orig_client = weather_service.httpx.AsyncClient
+    monkeypatch.setattr(
+        weather_service.httpx,
+        "AsyncClient",
+        lambda *a, **kw: orig_client(*a, **{**kw, "transport": transport}),
+    )
+
+    res = await weather_service.fetch_local_weather(district="Davanagere", state="Karnataka")
+    assert res["source"] == "open_meteo"
+    assert res["temperature_c"] == 31.2
+    assert res["condition"] == "Partly Cloudy"
+    assert res["forecast"][0]["label_key"] == "today_6h"
+    assert "updated_at" in res

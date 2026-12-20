@@ -85,6 +85,7 @@ function buildLocalTaskTimeline(farmId: string, cropName: string, sowingDateStr:
 export default function FarmsPage() {
   const { t } = useTranslation();
   const { isOnline, language, sessionUser } = useApp();
+  const ownerScope = sessionUser?.userId || 'guest';
 
   const states = useMemo(() => Array.from(new Set(soilDistricts.map((d) => d.state))).sort(), []);
 
@@ -128,12 +129,12 @@ export default function FarmsPage() {
 
   useEffect(() => {
     void Promise.all([
-      offlineStorage.getFarms(),
-      offlineStorage.getFields(),
-      offlineStorage.getCrops(),
-      offlineStorage.getEquipment(),
-      offlineStorage.getYields(),
-      offlineStorage.getTasks(),
+      offlineStorage.getFarms(ownerScope),
+      offlineStorage.getFields(ownerScope),
+      offlineStorage.getCrops(ownerScope),
+      offlineStorage.getEquipment(ownerScope),
+      offlineStorage.getYields(ownerScope),
+      offlineStorage.getTasks(ownerScope),
     ]).then(([f, fl, c, eq, y, tk]) => {
       setFarms(f);
       setFields(fl);
@@ -141,9 +142,9 @@ export default function FarmsPage() {
       setEquipment(eq);
       setYields(y);
       setTasks(tk as unknown as TaskItem[]);
-      if (f[0]) setSelectedFarmId(f[0].id);
+      setSelectedFarmId(f[0]?.id || '');
     });
-  }, []);
+  }, [ownerScope]);
 
   const polyMetrics = useMemo(() => computePolygonMetrics(polygonPts), [polygonPts]);
 

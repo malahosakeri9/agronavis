@@ -50,6 +50,12 @@ describe('LanguageSwitcher (7 Indian languages) & Dashboard cleanup', () => {
     fireEvent.change(select, { target: { value: 'en' } });
 
     expect(screen.queryByText(/UN SDG/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Agricultural Decision-Aid Notice/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Detectable Crop Conditions/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Supported Crop Species/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/District Soil Profiles/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Supported Languages/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Refresh Weather/i })).toBeInTheDocument();
     const guideBtn = screen.getAllByRole('button', { name: /Listen: How to Use This App/i })[0];
     expect(guideBtn).toBeInTheDocument();
     fireEvent.click(guideBtn);

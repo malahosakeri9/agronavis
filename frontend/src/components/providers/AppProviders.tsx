@@ -3,13 +3,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import i18n, { SupportedLang } from '@/i18n/config';
-import { getSupabaseClient } from '@/lib/supabase';
+import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import { CachedUserSession, offlineStorage } from '@/lib/offlineStorage';
-import { apiFetch } from '@/lib/apiClient';
+import { API_BASE_URL, apiFetch } from '@/lib/apiClient';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+export interface SyncNotice {
+  type: 'success' | 'error' | 'auth';
+  text: string;
 }
 
 interface AppContextValue {
@@ -22,7 +27,11 @@ interface AppContextValue {
   setSessionUser: (user: CachedUserSession | null) => void;
   signOut: () => Promise<void>;
   pendingScansCount: number;
-  refreshPendingCount: () => Promise<void>;
+  syncing: boolean;
+  syncNotice: SyncNotice | null;
+  clearSyncNotice: () => void;
+  scanSyncVersion: number;
+  refreshPendingCount: (scopeOverride?: string) => Promise<void>;
   syncPendingScans: () => Promise<number>;
   installPrompt: BeforeInstallPromptEvent | null;
   triggerInstall: () => Promise<void>;
@@ -38,10 +47,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [simulateOffline, setSimulateOffline] = useState(false);
   const [sessionUser, setSessionUser] = useState<CachedUserSession | null>(null);
   const [pendingScansCount, setPendingScansCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<SyncNotice | null>(null);
+  const [scanSyncVersion, setScanSyncVersion] = useState(0);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
 
   const isOnline = browserOnline && !simulateOffline;
+  const activeScope = sessionUser?.userId || 'guest';
+
+  const clearSyncNotice = useCallback(() => setSyncNotice(null), []);
 
   const setLanguage = useCallback((lang: SupportedLang) => {
     setLanguageState(lang);
@@ -51,27 +66,70 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const refreshPendingCount = useCallback(async () => {
-    const pending = await offlineStorage.getPendingScans();
-    setPendingScansCount(pending.length);
-  }, []);
+  const refreshPendingCount = useCallback(
+    async (scopeOverride?: string) => {
+      const targetScope = scopeOverride ?? activeScope;
+      const pending = await offlineStorage.getPendingScans(targetScope);
+      setPendingScansCount(pending.length);
+    },
+    [activeScope]
+  );
 
   const syncPendingScans = useCallback(async () => {
-    if (!isOnline) return 0;
-    const pending = await offlineStorage.getPendingScans();
-    if (!pending.length) return 0;
-    try {
-      await apiFetch('/api/scans/sync', {
-        method: 'POST',
-        body: JSON.stringify(pending),
-      });
-      await offlineStorage.clearPendingScans();
-      setPendingScansCount(0);
-      return pending.length;
-    } catch {
+    setSyncNotice(null);
+    if (!isOnline) {
+      setSyncNotice({ type: 'error', text: i18n.t('pwa.offline', { lng: language }) });
       return 0;
     }
-  }, [isOnline]);
+    const pending = await offlineStorage.getPendingScans(activeScope);
+    if (!pending.length) {
+      setPendingScansCount(0);
+      return 0;
+    }
+
+    setSyncing(true);
+    try {
+      if (sessionUser?.accessToken) {
+        await apiFetch('/api/scans/sync', {
+          method: 'POST',
+          body: JSON.stringify(pending),
+        });
+      } else if (!isSupabaseConfigured) {
+        // Local mode (Supabase not configured): verify API reachability, then sync within user's private local store
+        const healthResp = await fetch(`${API_BASE_URL}/health`, { cache: 'no-store' });
+        if (!healthResp.ok) {
+          throw new Error(`Health check failed (${healthResp.status})`);
+        }
+      } else {
+        setSyncNotice({
+          type: 'auth',
+          text: i18n.t('pwa.syncSignInRequired', { lng: language }),
+        });
+        return 0;
+      }
+
+      await offlineStorage.markScansSynced(
+        pending.map((p) => p.client_scan_id),
+        activeScope
+      );
+      await offlineStorage.clearPendingScans(activeScope);
+      setPendingScansCount(0);
+      setScanSyncVersion((v) => v + 1);
+      setSyncNotice({
+        type: 'success',
+        text: i18n.t('pwa.syncSuccess', { lng: language, count: pending.length }),
+      });
+      return pending.length;
+    } catch {
+      setSyncNotice({
+        type: 'error',
+        text: i18n.t('pwa.syncFailed', { lng: language }),
+      });
+      return 0;
+    } finally {
+      setSyncing(false);
+    }
+  }, [isOnline, activeScope, sessionUser?.accessToken, language]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -133,6 +191,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   }, [refreshPendingCount]);
 
   useEffect(() => {
+    void refreshPendingCount(activeScope);
+  }, [activeScope, refreshPendingCount]);
+
+  useEffect(() => {
     if (isOnline && pendingScansCount > 0 && sessionUser?.accessToken) {
       void syncPendingScans();
     }
@@ -145,7 +207,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     }
     await offlineStorage.setCachedSession(null);
     setSessionUser(null);
-  }, []);
+    setSyncNotice(null);
+    await refreshPendingCount('guest');
+  }, [refreshPendingCount]);
 
   const triggerInstall = useCallback(async () => {
     if (!installPrompt) return;
@@ -171,6 +235,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           setSessionUser,
           signOut,
           pendingScansCount,
+          syncing,
+          syncNotice,
+          clearSyncNotice,
+          scanSyncVersion,
           refreshPendingCount,
           syncPendingScans,
           installPrompt,

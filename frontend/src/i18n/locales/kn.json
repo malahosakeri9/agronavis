@@ -51,6 +51,10 @@
     "dismiss": "ನಂತರ",
     "pendingSync": "{{count}} ಆಫ್‌ಲೈನ್ ಸ್ಕ್ಯಾನ್ ಸಿಂಕ್‌ಗಾಗಿ ಬಾಕಿ ಇವೆ",
     "syncNow": "ಈಗ ಸಿಂಕ್ ಮಾಡಿ",
+    "syncing": "ಸಿಂಕ್ ಆಗುತ್ತಿದೆ...",
+    "syncSuccess": "{{count}} ಸ್ಕ್ಯಾನ್ ಯಶಸ್ವಿಯಾಗಿ ಸಿಂಕ್ ಆಗಿದೆ.",
+    "syncFailed": "ಈಗ ಸಿಂಕ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    "syncSignInRequired": "ನಿಮ್ಮ ಖಾತೆಗೆ ಸ್ಕ್ಯಾನ್ ಸಿಂಕ್ ಮಾಡಲು ದಯವಿಟ್ಟು ಸೈನ್ ಇನ್ ಮಾಡಿ.",
     "simulateOffline": "ಆನ್‌ಲೈನ್ / ಆಫ್‌ಲೈನ್ ಮೋಡ್ ಬದಲಿಸಿ"
   },
   "disclaimers": {
@@ -254,9 +258,11 @@
     "statePlaceholder": "ರಾಜ್ಯ",
     "farmingTips": "ಹವಾಮಾನ ಆಧಾರಿತ ಕೃಷಿ ಸಲಹೆಗಳು",
     "weatherEmpty": "ಸ್ಥಳೀಯ ಹವಾಮಾನ ನೋಡಲು ಹವಾಮಾನ ನವೀಕರಿಸಿ ಕ್ಲಿಕ್ ಮಾಡಿ.",
+    "updatedAt": "ನವೀಕರಿಸಲಾಗಿದೆ: {{time}}",
     "weatherSources": {
       "offline_fallback": "ಉಳಿಸಿದ ಅಂದಾಜು",
-      "openweathermap": "ನೇರ ಹವಾಮಾನ"
+      "openweathermap": "ನೇರ ಹವಾಮಾನ",
+      "open_meteo": "ನೇರ ಹವಾಮಾನ"
     },
     "weatherConditions": {
       "Clear": "ಶುಭ್ರ ಆಕಾಶ",

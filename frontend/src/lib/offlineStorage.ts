@@ -10,6 +10,7 @@ export interface CachedUserSession {
 
 export interface QueuedScan {
   client_scan_id: string;
+  owner_id?: string;
   farm_id?: string | null;
   field_id?: string | null;
   crop_name: string;
@@ -97,27 +98,49 @@ async function safeSet<T>(key: string, value: T): Promise<void> {
   }
 }
 
+async function resolveScope(explicitScope?: string | null): Promise<string> {
+  if (explicitScope && explicitScope.trim()) return explicitScope.trim();
+  const session = await safeGet<CachedUserSession | null>(KEYS.AUTH_SESSION, null);
+  return session?.userId?.trim() || 'guest';
+}
+
+function scopedKey(baseKey: string, scope: string): string {
+  return `${baseKey}__${scope}`;
+}
+
 export const offlineStorage = {
   getCachedSession: () => safeGet<CachedUserSession | null>(KEYS.AUTH_SESSION, null),
   setCachedSession: (session: CachedUserSession | null) => safeSet(KEYS.AUTH_SESSION, session),
 
-  getFarms: () => safeGet<LocalFarmRecord[]>(KEYS.FARMS, []),
-  setFarms: (farms: LocalFarmRecord[]) => safeSet(KEYS.FARMS, farms),
+  getFarms: async (userId?: string | null) =>
+    safeGet<LocalFarmRecord[]>(scopedKey(KEYS.FARMS, await resolveScope(userId)), []),
+  setFarms: async (farms: LocalFarmRecord[], userId?: string | null) =>
+    safeSet(scopedKey(KEYS.FARMS, await resolveScope(userId)), farms),
 
-  getFields: () => safeGet<LocalFieldRecord[]>(KEYS.FIELDS, []),
-  setFields: (fields: LocalFieldRecord[]) => safeSet(KEYS.FIELDS, fields),
+  getFields: async (userId?: string | null) =>
+    safeGet<LocalFieldRecord[]>(scopedKey(KEYS.FIELDS, await resolveScope(userId)), []),
+  setFields: async (fields: LocalFieldRecord[], userId?: string | null) =>
+    safeSet(scopedKey(KEYS.FIELDS, await resolveScope(userId)), fields),
 
-  getCrops: () => safeGet<Record<string, unknown>[]>(KEYS.CROPS, []),
-  setCrops: (crops: Record<string, unknown>[]) => safeSet(KEYS.CROPS, crops),
+  getCrops: async (userId?: string | null) =>
+    safeGet<Record<string, unknown>[]>(scopedKey(KEYS.CROPS, await resolveScope(userId)), []),
+  setCrops: async (crops: Record<string, unknown>[], userId?: string | null) =>
+    safeSet(scopedKey(KEYS.CROPS, await resolveScope(userId)), crops),
 
-  getEquipment: () => safeGet<Record<string, unknown>[]>(KEYS.EQUIPMENT, []),
-  setEquipment: (equipment: Record<string, unknown>[]) => safeSet(KEYS.EQUIPMENT, equipment),
+  getEquipment: async (userId?: string | null) =>
+    safeGet<Record<string, unknown>[]>(scopedKey(KEYS.EQUIPMENT, await resolveScope(userId)), []),
+  setEquipment: async (equipment: Record<string, unknown>[], userId?: string | null) =>
+    safeSet(scopedKey(KEYS.EQUIPMENT, await resolveScope(userId)), equipment),
 
-  getYields: () => safeGet<Record<string, unknown>[]>(KEYS.YIELDS, []),
-  setYields: (yields: Record<string, unknown>[]) => safeSet(KEYS.YIELDS, yields),
+  getYields: async (userId?: string | null) =>
+    safeGet<Record<string, unknown>[]>(scopedKey(KEYS.YIELDS, await resolveScope(userId)), []),
+  setYields: async (yields: Record<string, unknown>[], userId?: string | null) =>
+    safeSet(scopedKey(KEYS.YIELDS, await resolveScope(userId)), yields),
 
-  getTasks: () => safeGet<Record<string, unknown>[]>(KEYS.TASKS, []),
-  setTasks: (tasks: Record<string, unknown>[]) => safeSet(KEYS.TASKS, tasks),
+  getTasks: async (userId?: string | null) =>
+    safeGet<Record<string, unknown>[]>(scopedKey(KEYS.TASKS, await resolveScope(userId)), []),
+  setTasks: async (tasks: Record<string, unknown>[], userId?: string | null) =>
+    safeSet(scopedKey(KEYS.TASKS, await resolveScope(userId)), tasks),
 
   getSoilDistricts: () => safeGet<Record<string, unknown>[]>(KEYS.SOIL_DISTRICTS, []),
   setSoilDistricts: (rows: Record<string, unknown>[]) => safeSet(KEYS.SOIL_DISTRICTS, rows),
@@ -125,18 +148,56 @@ export const offlineStorage = {
   getDiseaseWiki: () => safeGet<Record<string, unknown>[]>(KEYS.DISEASE_WIKI, []),
   setDiseaseWiki: (rows: Record<string, unknown>[]) => safeSet(KEYS.DISEASE_WIKI, rows),
 
-  getScanHistory: () => safeGet<QueuedScan[]>(KEYS.SCANS_HISTORY, []),
-  addScanToHistory: async (scan: QueuedScan) => {
-    const existing = await safeGet<QueuedScan[]>(KEYS.SCANS_HISTORY, []);
-    await safeSet(KEYS.SCANS_HISTORY, [scan, ...existing].slice(0, 100));
+  getScanHistory: async (userId?: string | null) => {
+    const scope = await resolveScope(userId);
+    const rows = await safeGet<QueuedScan[]>(scopedKey(KEYS.SCANS_HISTORY, scope), []);
+    return rows.filter((s) => !s.owner_id || s.owner_id === scope);
+  },
+  addScanToHistory: async (scan: QueuedScan, userId?: string | null) => {
+    const scope = await resolveScope(userId);
+    const key = scopedKey(KEYS.SCANS_HISTORY, scope);
+    const existing = await safeGet<QueuedScan[]>(key, []);
+    const tagged: QueuedScan = { ...scan, owner_id: scope };
+    const filtered = existing.filter(
+      (s) => s.client_scan_id !== tagged.client_scan_id && (!s.owner_id || s.owner_id === scope)
+    );
+    await safeSet(key, [tagged, ...filtered].slice(0, 100));
+  },
+  setScanHistory: async (scans: QueuedScan[], userId?: string | null) => {
+    const scope = await resolveScope(userId);
+    await safeSet(
+      scopedKey(KEYS.SCANS_HISTORY, scope),
+      scans.map((s) => ({ ...s, owner_id: scope })).slice(0, 100)
+    );
+  },
+  markScansSynced: async (clientScanIds: string[], userId?: string | null) => {
+    const scope = await resolveScope(userId);
+    const key = scopedKey(KEYS.SCANS_HISTORY, scope);
+    const existing = await safeGet<QueuedScan[]>(key, []);
+    const idSet = new Set(clientScanIds);
+    const updated = existing.map((s) =>
+      idSet.has(s.client_scan_id) ? { ...s, synced: true } : s
+    );
+    await safeSet(key, updated);
   },
 
-  getPendingScans: () => safeGet<QueuedScan[]>(KEYS.PENDING_SCANS, []),
-  queuePendingScan: async (scan: QueuedScan) => {
-    const pending = await safeGet<QueuedScan[]>(KEYS.PENDING_SCANS, []);
-    await safeSet(KEYS.PENDING_SCANS, [scan, ...pending]);
+  getPendingScans: async (userId?: string | null) => {
+    const scope = await resolveScope(userId);
+    const rows = await safeGet<QueuedScan[]>(scopedKey(KEYS.PENDING_SCANS, scope), []);
+    return rows.filter((s) => !s.owner_id || s.owner_id === scope);
   },
-  clearPendingScans: () => safeSet(KEYS.PENDING_SCANS, []),
+  queuePendingScan: async (scan: QueuedScan, userId?: string | null) => {
+    const scope = await resolveScope(userId);
+    const key = scopedKey(KEYS.PENDING_SCANS, scope);
+    const pending = await safeGet<QueuedScan[]>(key, []);
+    const tagged: QueuedScan = { ...scan, owner_id: scope };
+    const deduped = pending.filter((s) => s.client_scan_id !== tagged.client_scan_id);
+    await safeSet(key, [tagged, ...deduped]);
+  },
+  clearPendingScans: async (userId?: string | null) => {
+    const scope = await resolveScope(userId);
+    await safeSet(scopedKey(KEYS.PENDING_SCANS, scope), []);
+  },
 
   getWeatherCache: () => safeGet<Record<string, unknown> | null>(KEYS.WEATHER_CACHE, null),
   setWeatherCache: (weather: Record<string, unknown>) => safeSet(KEYS.WEATHER_CACHE, weather),

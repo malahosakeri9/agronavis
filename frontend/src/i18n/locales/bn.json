@@ -51,6 +51,10 @@
     "dismiss": "পরে",
     "pendingSync": "{{count}}টি অফলাইন স্ক্যান সিঙ্কের অপেক্ষায়",
     "syncNow": "এখনই সিঙ্ক করুন",
+    "syncing": "সিঙ্ক হচ্ছে...",
+    "syncSuccess": "{{count}}টি স্ক্যান সফলভাবে সিঙ্ক হয়েছে।",
+    "syncFailed": "এখন সিঙ্ক করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+    "syncSignInRequired": "আপনার অ্যাকাউন্টে স্ক্যান সিঙ্ক করতে সাইন ইন করুন।",
     "simulateOffline": "অনলাইন / অফলাইন মোড পরিবর্তন করুন"
   },
   "disclaimers": {
@@ -254,9 +258,11 @@
     "statePlaceholder": "রাজ্য",
     "farmingTips": "আবহাওয়া অনুযায়ী করণীয়",
     "weatherEmpty": "স্থানীয় আবহাওয়া দেখতে আবহাওয়া রিফ্রেশ করুন।",
+    "updatedAt": "আপডেট: {{time}}",
     "weatherSources": {
       "offline_fallback": "সংরক্ষিত অনুমান",
-      "openweathermap": "লাইভ আবহাওয়া"
+      "openweathermap": "লাইভ আবহাওয়া",
+      "open_meteo": "লাইভ আবহাওয়া"
     },
     "weatherConditions": {
       "Clear": "পরিষ্কার আকাশ",

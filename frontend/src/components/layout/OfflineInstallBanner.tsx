@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
-import { Download, RefreshCw, WifiOff, X } from 'lucide-react';
+import { CheckCircle2, Download, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useApp } from '@/components/providers/AppProviders';
 
 export function OfflineInstallBanner() {
@@ -10,6 +11,9 @@ export function OfflineInstallBanner() {
   const {
     isOnline,
     pendingScansCount,
+    syncing,
+    syncNotice,
+    clearSyncNotice,
     syncPendingScans,
     installPrompt,
     triggerInstall,
@@ -17,7 +21,12 @@ export function OfflineInstallBanner() {
     installDismissed,
   } = useApp();
 
-  if (isOnline && pendingScansCount === 0 && (!installPrompt || installDismissed)) {
+  if (
+    isOnline &&
+    pendingScansCount === 0 &&
+    !syncNotice &&
+    (!installPrompt || installDismissed)
+  ) {
     return null;
   }
 
@@ -37,13 +46,39 @@ export function OfflineInstallBanner() {
               {isOnline && (
                 <button
                   type="button"
+                  disabled={syncing}
                   onClick={() => void syncPendingScans()}
-                  className="inline-flex items-center gap-1 rounded-full bg-agro-700 px-2 py-0.5 text-white hover:bg-agro-800"
+                  className="inline-flex items-center gap-1 rounded-full bg-agro-700 px-2.5 py-0.5 text-white hover:bg-agro-800 disabled:opacity-60"
                 >
-                  <RefreshCw className="h-3 w-3" />
-                  {t('pwa.syncNow')}
+                  <RefreshCw className={`h-3 w-3 ${syncing ? 'animate-spin' : ''}`} />
+                  {syncing ? t('pwa.syncing') : t('pwa.syncNow')}
                 </button>
               )}
+            </span>
+          )}
+          {syncNotice && (
+            <span
+              className={`inline-flex items-center gap-2 rounded-full px-3 py-1 font-semibold border ${
+                syncNotice.type === 'success'
+                  ? 'bg-emerald-100 text-emerald-950 border-emerald-300'
+                  : 'bg-amber-100 text-amber-950 border-amber-300'
+              }`}
+            >
+              {syncNotice.type === 'success' && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" />}
+              <span>{syncNotice.text}</span>
+              {syncNotice.type === 'auth' && (
+                <Link href="/login" className="underline font-extrabold">
+                  {t('nav.login')}
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={clearSyncNotice}
+                aria-label={t('pwa.dismiss')}
+                className="p-0.5 opacity-70 hover:opacity-100"
+              >
+                <X className="h-3 w-3" />
+              </button>
             </span>
           )}
         </div>

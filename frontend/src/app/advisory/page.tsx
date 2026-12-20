@@ -13,7 +13,6 @@ import {
 } from '@/lib/agriculture';
 import { offlineStorage } from '@/lib/offlineStorage';
 import { FertilizerBagChart, SoilNpkChart } from '@/components/charts/AdvisoryCharts';
-import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
 import { SpeakButton } from '@/components/common/SpeakButton';
 import { useApp } from '@/components/providers/AppProviders';
 import {
@@ -393,8 +392,6 @@ export default function AdvisoryPage() {
           mopBags={fertilizer.mopBags}
         />
       </section>
-
-      <DisclaimerBanner />
     </div>
   );
 }

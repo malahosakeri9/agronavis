@@ -51,6 +51,10 @@
     "dismiss": "తర్వాత",
     "pendingSync": "{{count}} ఆఫ్‌లైన్ స్కాన్(లు) సింక్ కోసం వేచి ఉన్నాయి",
     "syncNow": "ఇప్పుడే సింక్ చేయండి",
+    "syncing": "సింక్ అవుతోంది...",
+    "syncSuccess": "{{count}} స్కాన్(లు) విజయవంతంగా సింక్ అయ్యాయి.",
+    "syncFailed": "ఇప్పుడు సింక్ కాలేదు. కనెక్షన్ తనిఖీ చేసి మళ్ళీ ప్రయత్నించండి.",
+    "syncSignInRequired": "మీ ఖాతాకు సింక్ చేయడానికి దయచేసి సైన్ ఇన్ చేయండి.",
     "simulateOffline": "ఆన్‌లైన్ / ఆఫ్‌లైన్ మోడ్ మార్చండి"
   },
   "disclaimers": {
@@ -254,9 +258,11 @@
     "statePlaceholder": "రాష్ట్రం",
     "farmingTips": "వాతావరణ ఆధారిత సూచనలు",
     "weatherEmpty": "స్థానిక పరిస్థితులను లోడ్ చేయడానికి వాతావరణం రిఫ్రెష్ క్లిక్ చేయండి.",
+    "updatedAt": "అప్‌డేట్: {{time}}",
     "weatherSources": {
       "offline_fallback": "సేవ్ చేసిన అంచనా",
-      "openweathermap": "లైవ్ వాతావరణం"
+      "openweathermap": "లైవ్ వాతావరణం",
+      "open_meteo": "లైవ్ వాతావరణం"
     },
     "weatherConditions": {
       "Clear": "నిర్మల ఆకాశం",

@@ -52,6 +52,7 @@ interface WeatherData {
   }[];
   farming_tips: string[];
   tip_keys?: string[];
+  updated_at?: string;
 }
 
 interface ChatEntry {
@@ -65,11 +66,14 @@ interface ChatEntry {
 
 export default function WeatherAndChatPage() {
   const { t } = useTranslation();
-  const { language, isOnline } = useApp();
+  const { language, isOnline, sessionUser } = useApp();
+  const ownerScope = sessionUser?.userId || 'guest';
 
   const [district, setDistrict] = useState('Davanagere');
   const [stateName, setStateName] = useState('Karnataka');
   const [weather, setWeather] = useState<WeatherData | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherError, setWeatherError] = useState<string | null>(null);
   const [recentScan, setRecentScan] = useState<QueuedScan | null>(null);
 
   const [geminiStatus, setGeminiStatus] = useState<{
@@ -90,16 +94,30 @@ export default function WeatherAndChatPage() {
   const stopRecRef = useRef<(() => void) | null>(null);
   const lastAutoSpokenIdRef = useRef<string | null>(null);
 
-  const loadWeather = async () => {
+  const loadWeather = async (targetState?: string, targetDistrict?: string) => {
+    setWeatherError(null);
+    if (!isOnline) {
+      setWeatherError(t('pwa.offline'));
+      const cached = await offlineStorage.getWeatherCache();
+      if (cached) setWeather(cached as unknown as WeatherData);
+      return;
+    }
+    const st = (targetState ?? stateName).trim() || 'Karnataka';
+    const dt = (targetDistrict ?? district).trim() || 'Davanagere';
+    setWeatherLoading(true);
     try {
       const data = await apiFetch<WeatherData>(
-        `/api/weather?state=${encodeURIComponent(stateName)}&district=${encodeURIComponent(district)}`
+        `/api/weather?state=${encodeURIComponent(st)}&district=${encodeURIComponent(dt)}&_t=${Date.now()}`,
+        { cache: 'no-store' }
       );
       setWeather(data);
       await offlineStorage.setWeatherCache(data as unknown as Record<string, unknown>);
-    } catch {
+    } catch (err) {
+      setWeatherError(err instanceof Error ? err.message : t('chat.weatherEmpty'));
       const cached = await offlineStorage.getWeatherCache();
       if (cached) setWeather(cached as unknown as WeatherData);
+    } finally {
+      setWeatherLoading(false);
     }
   };
 
@@ -107,23 +125,25 @@ export default function WeatherAndChatPage() {
     void offlineStorage.getWeatherCache().then((w) => {
       if (w) setWeather(w as unknown as WeatherData);
     });
-    void offlineStorage.getScanHistory().then((s) => {
-      if (s[0]) setRecentScan(s[0]);
+    void offlineStorage.getScanHistory(ownerScope).then((s) => {
+      setRecentScan(s[0] || null);
     });
-    void offlineStorage.getFarms().then((farms) => {
-      if (farms[0]) {
-        setDistrict(farms[0].district);
-        setStateName(farms[0].state);
+    void offlineStorage.getFarms(ownerScope).then((farms) => {
+      const st = farms[0]?.state || 'Karnataka';
+      const dt = farms[0]?.district || 'Davanagere';
+      setDistrict(dt);
+      setStateName(st);
+      if (isOnline) {
+        void loadWeather(st, dt);
       }
     });
     if (isOnline) {
-      void loadWeather();
       void apiFetch<{ gemini_configured: boolean; model: string }>('/api/chat/status')
         .then(setGeminiStatus)
         .catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOnline]);
+  }, [isOnline, ownerScope]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -349,17 +369,24 @@ export default function WeatherAndChatPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Weather Panel */}
         <section className="lg:col-span-4 rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-4 h-fit">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-base font-bold text-agro-900">{t('chat.weatherTitle')}</h2>
             <button
               type="button"
+              disabled={weatherLoading}
               onClick={() => void loadWeather()}
-              className="inline-flex items-center gap-1 rounded-xl border border-agro-200 bg-agro-50 px-3 py-1.5 text-xs font-bold text-agro-900 hover:bg-agro-100"
+              className="inline-flex items-center gap-1 rounded-xl border border-agro-200 bg-agro-50 px-3 py-1.5 text-xs font-bold text-agro-900 hover:bg-agro-100 disabled:opacity-60"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className={`h-3.5 w-3.5 ${weatherLoading ? 'animate-spin' : ''}`} />
               {t('chat.refreshWeather')}
             </button>
           </div>
+
+          {weatherError && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              {weatherError}
+            </p>
+          )}
 
           <div className="flex gap-2">
             <input
@@ -384,6 +411,14 @@ export default function WeatherAndChatPage() {
                 <p className="text-xs text-agro-100">
                   {localizeDistrict(weather.location, language)}, {localizeState(weather.state, t)}{' '}
                   • {t(`chat.weatherSources.${weather.source}`, { defaultValue: weather.source })}
+                  {weather.updated_at
+                    ? ` • ${t('chat.updatedAt', {
+                        time: new Date(weather.updated_at).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }),
+                      })}`
+                    : ''}
                 </p>
                 <div className="mt-2 flex items-center justify-between">
                   <span className="text-3xl font-extrabold">{weather.temperature_c}°C</span>

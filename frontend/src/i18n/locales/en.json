@@ -51,6 +51,10 @@
     "dismiss": "Later",
     "pendingSync": "{{count}} offline scan(s) queued for sync",
     "syncNow": "Sync Now",
+    "syncing": "Syncing...",
+    "syncSuccess": "Synced {{count}} scan(s) successfully.",
+    "syncFailed": "Unable to sync right now. Check connection and retry.",
+    "syncSignInRequired": "Please sign in to sync scans to your private account.",
     "simulateOffline": "Switch Online / Offline Mode"
   },
   "disclaimers": {
@@ -254,9 +258,11 @@
     "statePlaceholder": "State",
     "farmingTips": "Actionable Weather Tips",
     "weatherEmpty": "Click Refresh Weather to load local conditions.",
+    "updatedAt": "Updated {{time}}",
     "weatherSources": {
       "offline_fallback": "Cached Estimate",
-      "openweathermap": "Live Weather"
+      "openweathermap": "Live Weather",
+      "open_meteo": "Live Weather"
     },
     "weatherConditions": {
       "Clear": "Clear Sky",

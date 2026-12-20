@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,11 +10,11 @@ import {
   Map as MapIcon,
   Mic,
   Package,
+  RefreshCw,
   ShieldCheck,
   Sprout,
   TrendingUp,
 } from 'lucide-react';
-import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
 import { SpeakButton } from '@/components/common/SpeakButton';
 import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
 import { apiFetch } from '@/lib/apiClient';
@@ -31,43 +31,91 @@ import {
 
 interface WeatherSummary {
   location: string;
+  state?: string;
   temperature_c: number;
   humidity_pct: number;
+  wind_speed_mps?: number;
   condition: string;
   farming_tips: string[];
   tip_keys?: string[];
+  updated_at?: string;
 }
 
 export default function DashboardPage() {
   const { t } = useTranslation();
-  const { isOnline, language } = useApp();
+  const { isOnline, language, sessionUser, scanSyncVersion } = useApp();
+  const ownerScope = sessionUser?.userId || 'guest';
+
   const [recentScans, setRecentScans] = useState<QueuedScan[]>([]);
   const [tasks, setTasks] = useState<Record<string, unknown>[]>([]);
   const [weather, setWeather] = useState<WeatherSummary | null>(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherLocation, setWeatherLocation] = useState({
+    state: 'Karnataka',
+    district: 'Davanagere',
+  });
+
+  const refreshWeather = useCallback(
+    async (targetState?: string, targetDistrict?: string) => {
+      if (!isOnline) return;
+      const st = targetState || weatherLocation.state;
+      const dt = targetDistrict || weatherLocation.district;
+      setWeatherLoading(true);
+      try {
+        const data = await apiFetch<WeatherSummary>(
+          `/api/weather?state=${encodeURIComponent(st)}&district=${encodeURIComponent(dt)}&_t=${Date.now()}`,
+          { cache: 'no-store' }
+        );
+        setWeather(data);
+        await offlineStorage.setWeatherCache(data as unknown as Record<string, unknown>);
+      } catch {
+        // Keep cached weather if offline or unreachable
+      } finally {
+        setWeatherLoading(false);
+      }
+    },
+    [isOnline, weatherLocation.district, weatherLocation.state]
+  );
 
   useEffect(() => {
-    void offlineStorage.getScanHistory().then((rows) => setRecentScans(rows.slice(0, 4)));
-    void offlineStorage.getTasks().then((rows) => setTasks(rows.slice(0, 4)));
+    let active = true;
+    void offlineStorage.getScanHistory(ownerScope).then((rows) => {
+      if (active) setRecentScans(rows.slice(0, 4));
+    });
+    void offlineStorage.getTasks(ownerScope).then((rows) => {
+      if (active) setTasks(rows.slice(0, 4));
+    });
     void offlineStorage.getWeatherCache().then((w) => {
-      if (w) setWeather(w as unknown as WeatherSummary);
+      if (active && w) setWeather(w as unknown as WeatherSummary);
     });
 
-    if (isOnline) {
-      void apiFetch<WeatherSummary>('/api/weather?state=Karnataka&district=Davanagere')
-        .then((data) => {
-          setWeather(data);
-          void offlineStorage.setWeatherCache(data as unknown as Record<string, unknown>);
+    if (isOnline && sessionUser?.accessToken) {
+      void apiFetch<{ items: QueuedScan[] }>('/api/scans')
+        .then((res) => {
+          if (active && Array.isArray(res.items)) {
+            setRecentScans((prev) => {
+              const seen = new Set(res.items.map((x) => x.client_scan_id));
+              return [...res.items, ...prev.filter((x) => !seen.has(x.client_scan_id))].slice(0, 4);
+            });
+          }
         })
         .catch(() => undefined);
     }
-  }, [isOnline]);
 
-  const stats = [
-    { label: t('dashboard.statsClasses'), value: '86', sub: t('dashboard.statsClassesSub') },
-    { label: t('dashboard.statsCrops'), value: '19', sub: t('dashboard.statsCropsSub') },
-    { label: t('dashboard.statsDistricts'), value: '162', sub: t('dashboard.statsDistrictsSub') },
-    { label: t('dashboard.statsLanguages'), value: '7', sub: t('dashboard.statsLanguagesSub') },
-  ];
+    void offlineStorage.getFarms(ownerScope).then((farms) => {
+      if (!active) return;
+      const st = farms[0]?.state || 'Karnataka';
+      const dt = farms[0]?.district || 'Davanagere';
+      setWeatherLocation({ state: st, district: dt });
+      if (isOnline) {
+        void refreshWeather(st, dt);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isOnline, ownerScope, sessionUser?.accessToken, scanSyncVersion, refreshWeather]);
 
   const localizedWeatherLocation = weather?.location
     ? weather.location
@@ -207,31 +255,30 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* KPI Grid */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {stats.map((item) => (
-          <div
-            key={item.label}
-            className="rounded-2xl border border-agro-200 bg-white p-4 shadow-sm"
-          >
-            <p className="text-2xl sm:text-3xl font-extrabold text-agro-800">{item.value}</p>
-            <p className="mt-1 text-sm font-bold text-earth-900">{item.label}</p>
-            <p className="text-xs text-earth-700">{item.sub}</p>
-          </div>
-        ))}
-      </section>
-
       {/* Weather + Recent Scans + Upcoming Tasks */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="rounded-2xl border border-agro-200 bg-white p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <h2 className="flex items-center gap-2 text-base font-bold text-agro-900">
               <CloudSun className="h-5 w-5 text-harvest-600" />
               {t('dashboard.quickWeather')}
             </h2>
-            <Link href="/chat" className="text-xs font-bold text-agro-700 hover:underline">
-              {t('common.open')}
-            </Link>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={weatherLoading || !isOnline}
+                onClick={() => void refreshWeather()}
+                aria-label={t('chat.refreshWeather')}
+                title={t('chat.refreshWeather')}
+                className="inline-flex items-center gap-1 rounded-lg border border-agro-200 bg-agro-50 px-2 py-1 text-[11px] font-bold text-agro-800 hover:bg-agro-100 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3 w-3 ${weatherLoading ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">{t('chat.refreshWeather')}</span>
+              </button>
+              <Link href="/chat" className="text-xs font-bold text-agro-700 hover:underline">
+                {t('common.open')}
+              </Link>
+            </div>
           </div>
           {weather ? (
             <div className="space-y-2">
@@ -242,7 +289,16 @@ export default function DashboardPage() {
                 </span>
               </div>
               <p className="text-xs font-medium text-earth-700">
-                {localizeWeatherCondition(weather.condition, t)} • {t('dashboard.humidityLabel')} {weather.humidity_pct}%
+                {localizeWeatherCondition(weather.condition, t)} • {t('dashboard.humidityLabel')}{' '}
+                {weather.humidity_pct}%
+                {weather.updated_at
+                  ? ` • ${t('chat.updatedAt', {
+                      time: new Date(weather.updated_at).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      }),
+                    })}`
+                  : ''}
               </p>
               {weatherBadge && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -348,8 +404,6 @@ export default function DashboardPage() {
           )}
         </div>
       </section>
-
-      <DisclaimerBanner />
     </div>
   );
 }

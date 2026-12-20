@@ -21,7 +21,6 @@ import { useApp } from '@/components/providers/AppProviders';
 import { apiFetch } from '@/lib/apiClient';
 import { runOfflineOnnxDiagnosis } from '@/lib/onnxInference';
 import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
-import { DisclaimerBanner } from '@/components/common/DisclaimerBanner';
 import { SpeakButton } from '@/components/common/SpeakButton';
 import {
   localizeCrop,
@@ -79,7 +78,8 @@ interface DiagnosisResponse {
 
 export default function CropScanPage() {
   const { t } = useTranslation();
-  const { isOnline, language, refreshPendingCount } = useApp();
+  const { isOnline, language, sessionUser, scanSyncVersion, refreshPendingCount } = useApp();
+  const ownerScope = sessionUser?.userId || 'guest';
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
@@ -92,8 +92,25 @@ export default function CropScanPage() {
   const [history, setHistory] = useState<QueuedScan[]>([]);
 
   useEffect(() => {
-    void offlineStorage.getScanHistory().then(setHistory);
-  }, []);
+    let active = true;
+    void offlineStorage.getScanHistory(ownerScope).then((localRows) => {
+      if (active) setHistory(localRows);
+    });
+    if (isOnline && sessionUser?.accessToken) {
+      void apiFetch<{ items: QueuedScan[] }>('/api/scans')
+        .then((res) => {
+          if (!active || !Array.isArray(res.items)) return;
+          setHistory((prev) => {
+            const seen = new Set(res.items.map((x) => x.client_scan_id));
+            return [...res.items, ...prev.filter((x) => !seen.has(x.client_scan_id))].slice(0, 100);
+          });
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      active = false;
+    };
+  }, [ownerScope, isOnline, sessionUser?.accessToken, scanSyncVersion]);
 
   const handleSelectFile = (file?: File | null) => {
     if (!file) return;
@@ -131,8 +148,10 @@ export default function CropScanPage() {
       setResult(diagnosis);
 
       if (diagnosis.status === 'diagnosed' && diagnosis.prediction && diagnosis.advisory) {
+        const syncedCloud = Boolean(diagnosis.inference_mode === 'online' && sessionUser?.accessToken);
         const record: QueuedScan = {
           client_scan_id: `scan-${Date.now()}`,
+          owner_id: ownerScope,
           crop_name: diagnosis.prediction.crop_name,
           disease_name: diagnosis.prediction.disease_name,
           class_key: diagnosis.prediction.class_key,
@@ -142,14 +161,14 @@ export default function CropScanPage() {
           clip_plant_score: diagnosis.clip_check?.plant_score,
           treatment_summary: diagnosis.advisory.treatment,
           created_at: new Date().toISOString(),
-          synced: diagnosis.inference_mode === 'online',
+          synced: syncedCloud,
         };
-        await offlineStorage.addScanToHistory(record);
-        if (diagnosis.inference_mode === 'offline_onnx' || !isOnline) {
-          await offlineStorage.queuePendingScan(record);
-          await refreshPendingCount();
+        await offlineStorage.addScanToHistory(record, ownerScope);
+        if (!syncedCloud && (diagnosis.inference_mode === 'offline_onnx' || !isOnline)) {
+          await offlineStorage.queuePendingScan(record, ownerScope);
+          await refreshPendingCount(ownerScope);
         }
-        const updated = await offlineStorage.getScanHistory();
+        const updated = await offlineStorage.getScanHistory(ownerScope);
         setHistory(updated);
       }
     } catch (err) {
@@ -547,8 +566,6 @@ export default function CropScanPage() {
               </div>
             )}
           </div>
-
-          <DisclaimerBanner compact />
         </div>
       </div>
     </div>
