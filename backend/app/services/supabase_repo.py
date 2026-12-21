@@ -82,7 +82,9 @@ class SupabaseRepo:
         }
         if user_token:
             headers["Authorization"] = f"Bearer {user_token}"
-        elif self.settings.supabase_anon_key:
+        elif self.settings.supabase_anon_key and not self.settings.supabase_anon_key.startswith(
+            "sb_publishable_"
+        ):
             headers["Authorization"] = f"Bearer {self.settings.supabase_anon_key}"
         return headers
 

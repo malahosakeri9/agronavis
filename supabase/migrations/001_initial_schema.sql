@@ -237,16 +237,21 @@ CREATE INDEX IF NOT EXISTS idx_community_comments_user_id ON public.community_co
 
 -- Automatic updated_at trigger function in private schema (security best practice)
 CREATE SCHEMA IF NOT EXISTS private;
+GRANT USAGE ON SCHEMA private TO authenticated;
 
 CREATE OR REPLACE FUNCTION private.set_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
 AS $$
 BEGIN
     NEW.updated_at = now();
     RETURN NEW;
 END;
 $$;
+
+GRANT EXECUTE ON FUNCTION private.set_updated_at() TO authenticated;
 
 CREATE OR REPLACE TRIGGER trg_farmers_updated_at
     BEFORE UPDATE ON public.farmers

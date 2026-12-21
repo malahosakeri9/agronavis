@@ -122,6 +122,7 @@ class DatasetSpec:
     label_map: dict[int, str]
     label_kind: str = "label"  # "label" | "objects_category" | "constant"
     probes: int = 36
+    sorted_labels: bool = False
 
 
 DATASET_SPECS: list[DatasetSpec] = [
@@ -222,6 +223,41 @@ DATASET_SPECS: list[DatasetSpec] = [
         probes=8,
     ),
     DatasetSpec(
+        repo_id="Project-AgML/banana_disease_classification_tanzania",
+        config="default",
+        split="train",
+        label_map={
+            0: "Banana___Sigatoka_leaf_spot",
+            1: "Banana___Panama_wilt",
+            2: "Banana___Healthy",
+        },
+        probes=16,
+    ),
+    DatasetSpec(
+        repo_id="Project-AgML/cotton_leaf_disease_classification_bangladesh_2",
+        config="raw",
+        split="train",
+        label_map={
+            1: "Cotton___Cotton_leaf_curl_virus",
+        },
+        probes=22,
+    ),
+    DatasetSpec(
+        repo_id="InriaXagriscienceFM/bread_wheat_wheat_powdery_mildew_detection",
+        config="default",
+        split="train",
+        label_map={0: "Wheat___Powdery_mildew"},
+        label_kind="constant",
+        probes=2,
+    ),
+    DatasetSpec(
+        repo_id="InriaXagriscienceFM/maize_corn_corn_leaf_disease_detection",
+        config="default",
+        split="train",
+        label_map={4: "Corn___Fall_armyworm_damage"},
+        probes=28,
+    ),
+    DatasetSpec(
         repo_id="Project-AgML/COLD_chili_leaf_disease_classification",
         config="raw",
         split="train",
@@ -245,7 +281,7 @@ DATASET_SPECS: list[DatasetSpec] = [
         config="default",
         split="train",
         label_map={0: "Potato___Black_scurf"},
-        probes=6,
+        probes=39,
     ),
     DatasetSpec(
         repo_id="Project-AgML/soybean_leaf_disease_classification",
@@ -283,6 +319,23 @@ DATASET_SPECS: list[DatasetSpec] = [
         split="train",
         label_map=PV_TO_CLASS_KEY,
         probes=42,
+        sorted_labels=True,
+    ),
+    DatasetSpec(
+        repo_id="Woundrite/PlantDiseaseClasification",
+        config="default",
+        split="train",
+        label_map={
+            4: "Apple___Black_rot",
+            10: "Banana___Panama_wilt",
+            71: "Potato___Late_blight",
+            91: "Tomato___Tomato_mosaic_virus",
+            95: "Wheat___Brown_rust",
+            96: "Wheat___Loose_smut",
+            97: "Wheat___Powdery_mildew",
+        },
+        probes=24,
+        sorted_labels=True,
     ),
 ]
 
@@ -346,6 +399,69 @@ async def _gather_urls_for_spec(
         return url_map
     total_rows = int(ds_info.get("splits", {}).get(spec.split, {}).get("num_examples", 0))
     if total_rows <= 0:
+        return url_map
+
+    if spec.sorted_labels and spec.label_kind == "label":
+        # Binary-search sorted label blocks directly so small classes are never skipped.
+        needed_lids = sorted(lid for lid, ck in spec.label_map.items() if ck in needed_targets)
+        for target_lid in needed_lids:
+            class_key = spec.label_map[target_lid]
+            lo, hi = 0, total_rows - 1
+            for _ in range(17):
+                mid = (lo + hi) // 2
+                async with sem:
+                    rm = await _get_with_retry(
+                        client,
+                        "https://datasets-server.huggingface.co/rows",
+                        params={
+                            "dataset": spec.repo_id,
+                            "config": spec.config,
+                            "split": spec.split,
+                            "offset": mid,
+                            "length": 1,
+                        },
+                        timeout=15.0,
+                    )
+                    await asyncio.sleep(0.18)
+                if not rm or rm.status_code != 200 or not rm.json().get("rows"):
+                    break
+                cur_lid = _extract_label_id(rm.json()["rows"][0]["row"], spec.label_kind)
+                if cur_lid is None:
+                    break
+                if cur_lid < target_lid:
+                    lo = mid + 1
+                else:
+                    hi = mid
+            async with sem:
+                rb = await _get_with_retry(
+                    client,
+                    "https://datasets-server.huggingface.co/rows",
+                    params={
+                        "dataset": spec.repo_id,
+                        "config": spec.config,
+                        "split": spec.split,
+                        "offset": max(0, min(total_rows - 1, lo)),
+                        "length": min(40, max(1, total_rows - lo)),
+                    },
+                    timeout=15.0,
+                )
+                await asyncio.sleep(0.25)
+            if not rb or rb.status_code != 200:
+                continue
+            for entry in rb.json().get("rows", []):
+                row = entry.get("row", {})
+                if _extract_label_id(row, spec.label_kind) != target_lid:
+                    continue
+                img_src = (row.get("image") or {}).get("src")
+                if not img_src:
+                    continue
+                bucket = url_map.setdefault(class_key, [])
+                if len(bucket) < max_per_class and img_src not in bucket:
+                    bucket.append(img_src)
+        print(
+            f"  [ok] {spec.repo_id} (binary): sampled {len(url_map)} classes ({sum(len(v) for v in url_map.values())} urls)",
+            flush=True,
+        )
         return url_map
 
     batch_len = 100
