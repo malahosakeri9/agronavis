@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     app_env: str = "development"
     port: int = 8000
-    cors_origins: str = "http://localhost:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     supabase_url: str = ""
     supabase_anon_key: str = ""
