@@ -64,6 +64,14 @@ def export_model(
     assert ort_logits.shape == (1, NUM_CLASSES), f"Unexpected ONNX output shape {ort_logits.shape}"
 
     catalog = load_disease_catalog()
+    report_path = weights_path.parent / "training_report.json"
+    training_summary = None
+    if ckpt_arg is not None and report_path.exists():
+        try:
+            training_summary = json.loads(report_path.read_text(encoding="utf-8"))
+        except Exception:
+            training_summary = None
+
     meta = {
         "model_name": "resnet18_plant_86",
         "architecture": "ResNet18",
@@ -74,6 +82,7 @@ def export_model(
         "std": [0.229, 0.224, 0.225],
         "weights_loaded_from_checkpoint": ckpt_arg is not None,
         "max_onnx_pytorch_diff": max_abs_diff,
+        "training_summary": training_summary,
         "classes": catalog,
     }
     output_meta.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")

@@ -31,6 +31,7 @@ backend/.env.local
 # Model checkpoints & cache (large training artifacts; exported ONNX is tracked or generated via export_onnx.py)
 backend/ml/checkpoints/*.pth
 backend/ml/checkpoints/*.pt
+backend/ml/dataset_cache/
 .huggingface/
 
 # Testing & coverage
