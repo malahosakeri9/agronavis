@@ -8,12 +8,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import csv
 from dataclasses import dataclass
+import hashlib
 import io
 import json
 from pathlib import Path
 import random
 from typing import Any, Optional
+from urllib.parse import quote
 
 import httpx
 from huggingface_hub import hf_hub_download
@@ -137,7 +140,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             3: "Rice___Leaf_blast",
             5: "Rice___Sheath_blight",
         },
-        probes=12,
+        probes=24,
     ),
     DatasetSpec(
         repo_id="Project-AgML/MangoLeafBD_disease_classification",
@@ -150,7 +153,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             6: "Mango___Powdery_mildew",
             7: "Mango___Sooty_mould",
         },
-        probes=12,
+        probes=24,
     ),
     DatasetSpec(
         repo_id="Project-AgML/citrus_fruit_leaf_disease_classification",
@@ -162,7 +165,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             2: "Citrus___Huanglongbing",
             3: "Citrus___Healthy",
         },
-        probes=10,
+        probes=28,
     ),
     DatasetSpec(
         repo_id="Project-AgML/cotton_leaf_disease_classification",
@@ -174,7 +177,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             2: "Cotton___Fusarium_wilt",
             3: "Cotton___Healthy",
         },
-        probes=10,
+        probes=24,
     ),
     DatasetSpec(
         repo_id="Project-AgML/sugarcane_leaf_disease_classification",
@@ -187,7 +190,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             9: "Sugarcane___Mosaic",
             10: "Sugarcane___Yellow_leaf",
         },
-        probes=14,
+        probes=32,
     ),
     DatasetSpec(
         repo_id="Project-AgML/groundnut_leaf_disease_classification_2",
@@ -199,7 +202,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             2: "Groundnut___Late_leaf_spot",
             4: "Groundnut___Rust",
         },
-        probes=12,
+        probes=22,
     ),
     DatasetSpec(
         repo_id="Project-AgML/arabica_coffee_leaf_disease_classification",
@@ -210,7 +213,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             2: "Coffee___Leaf_rust",
             4: "Coffee___Phoma_leaf_spot",
         },
-        probes=12,
+        probes=28,
     ),
     DatasetSpec(
         repo_id="Project-AgML/banana_leaf_disease_classification",
@@ -220,7 +223,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             0: "Banana___Healthy",
             1: "Banana___Sigatoka_leaf_spot",
         },
-        probes=8,
+        probes=24,
     ),
     DatasetSpec(
         repo_id="Project-AgML/banana_disease_classification_tanzania",
@@ -266,7 +269,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             1: "Chili___Healthy",
             4: "Chili___Powdery_mildew",
         },
-        probes=8,
+        probes=16,
     ),
     DatasetSpec(
         repo_id="Project-AgML/chili_leaf_curl_detection",
@@ -274,7 +277,7 @@ DATASET_SPECS: list[DatasetSpec] = [
         split="train",
         label_map={2: "Chili___Leaf_curl_virus"},
         label_kind="objects_category",
-        probes=8,
+        probes=16,
     ),
     DatasetSpec(
         repo_id="Project-AgML/potato_disease_classification",
@@ -292,7 +295,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             2: "Soybean___Healthy",
             4: "Soybean___Frogeye_leaf_spot",
         },
-        probes=12,
+        probes=24,
     ),
     DatasetSpec(
         repo_id="dante-ferr/soybean-rust-100-images",
@@ -311,7 +314,7 @@ DATASET_SPECS: list[DatasetSpec] = [
             1: "Wheat___Septoria_blotch",
             2: "Wheat___Yellow_rust",
         },
-        probes=10,
+        probes=24,
     ),
     DatasetSpec(
         repo_id="BrandonFors/Plant-Diseases-PlantVillage-Dataset",
@@ -321,23 +324,57 @@ DATASET_SPECS: list[DatasetSpec] = [
         probes=42,
         sorted_labels=True,
     ),
-    DatasetSpec(
-        repo_id="Woundrite/PlantDiseaseClasification",
-        config="default",
-        split="train",
-        label_map={
-            4: "Apple___Black_rot",
-            10: "Banana___Panama_wilt",
-            71: "Potato___Late_blight",
-            91: "Tomato___Tomato_mosaic_virus",
-            95: "Wheat___Brown_rust",
-            96: "Wheat___Loose_smut",
-            97: "Wheat___Powdery_mildew",
-        },
-        probes=24,
-        sorted_labels=True,
-    ),
 ]
+
+WOUNDRITE_NAME_TO_CLASS_KEY: dict[str, str] = {
+    "Apple___Apple scab": "Apple___Apple_scab",
+    "Apple___Black rot": "Apple___Black_rot",
+    "Apple___Cedar apple rust": "Apple___Cedar_apple_rust",
+    "Apple___Healthy": "Apple___Healthy",
+    "Banana___Panama disease": "Banana___Panama_wilt",
+    "Bell pepper___Bacterial spot": "Bell_Pepper___Bacterial_spot",
+    "Bell pepper___Healthy": "Bell_Pepper___Healthy",
+    "Cherry___Healthy": "Cherry___Healthy",
+    "Cherry___Powdery mildew": "Cherry___Powdery_mildew",
+    "Citrus___Canker": "Citrus___Canker",
+    "Citrus___Huanglongbing (Citrus greening)": "Citrus___Huanglongbing",
+    "Coffee___Leaf rust": "Coffee___Leaf_rust",
+    "Corn___Cercospora leaf spot / Gray leaf spot": "Corn___Cercospora_gray_leaf_spot",
+    "Corn___Common rust": "Corn___Common_rust",
+    "Corn___Healthy": "Corn___Healthy",
+    "Corn___Northern Leaf Blight": "Corn___Northern_leaf_blight",
+    "Grape___Black rot": "Grape___Black_rot",
+    "Grape___Esca (Black Measles)": "Grape___Esca_black_measles",
+    "Grape___Healthy": "Grape___Healthy",
+    "Grape___Leaf blight (Isariopsis Leaf Spot)": "Grape___Isariopsis_leaf_blight",
+    "Mango___Anthracnose": "Mango___Anthracnose",
+    "Mango___Healthy": "Mango___Healthy",
+    "Mango___Powdery mildew": "Mango___Powdery_mildew",
+    "Peach___Bacterial spot": "Peach___Bacterial_spot",
+    "Peach___Healthy": "Peach___Healthy",
+    "Potato___Early blight": "Potato___Early_blight",
+    "Potato___Healthy": "Potato___Healthy",
+    "Potato___Late blight": "Potato___Late_blight",
+    "Rice___Blast": "Rice___Leaf_blast",
+    "Rice___Sheath blight": "Rice___Sheath_blight",
+    "Soybean___Frogeye leaf spot": "Soybean___Frogeye_leaf_spot",
+    "Soybean___Healthy": "Soybean___Healthy",
+    "Soybean___Rust": "Soybean___Rust",
+    "Tomato___Bacterial spot": "Tomato___Bacterial_spot",
+    "Tomato___Early blight": "Tomato___Early_blight",
+    "Tomato___Healthy": "Tomato___Healthy",
+    "Tomato___Late blight": "Tomato___Late_blight",
+    "Tomato___Leaf mold": "Tomato___Leaf_mold",
+    "Tomato___Septoria leaf spot": "Tomato___Septoria_leaf_spot",
+    "Tomato___Target spot": "Tomato___Target_spot",
+    "Tomato___Tomato mosaic virus": "Tomato___Tomato_mosaic_virus",
+    "Tomato___Tomato Yellow Leaf Curl Virus": "Tomato___Yellow_leaf_curl_virus",
+    "Wheat___Leaf rust": "Wheat___Brown_rust",
+    "Wheat___Loose smut": "Wheat___Loose_smut",
+    "Wheat___Powdery mildew": "Wheat___Powdery_mildew",
+    "Wheat___Septoria blotch": "Wheat___Septoria_blotch",
+    "Wheat___Stripe rust": "Wheat___Yellow_rust",
+}
 
 
 def _extract_label_id(row: dict[str, Any], label_kind: str) -> Optional[int]:
@@ -422,7 +459,7 @@ async def _gather_urls_for_spec(
                         },
                         timeout=15.0,
                     )
-                    await asyncio.sleep(0.18)
+                    await asyncio.sleep(0.45)
                 if not rm or rm.status_code != 200 or not rm.json().get("rows"):
                     break
                 cur_lid = _extract_label_id(rm.json()["rows"][0]["row"], spec.label_kind)
@@ -441,7 +478,7 @@ async def _gather_urls_for_spec(
                         "config": spec.config,
                         "split": spec.split,
                         "offset": max(0, min(total_rows - 1, lo)),
-                        "length": min(40, max(1, total_rows - lo)),
+                        "length": min(96, max(1, total_rows - lo)),
                     },
                     timeout=15.0,
                 )
@@ -511,12 +548,13 @@ async def _gather_urls_for_spec(
     return url_map
 
 
-async def download_balanced_dataset(max_per_class: int = 16) -> dict[str, list[Path]]:
+async def download_balanced_dataset(max_per_class: int = 36) -> dict[str, list[Path]]:
     """Fetch balanced real leaf photographs for covered classes and cache locally."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     catalog_keys = {c["class_key"] for c in load_disease_catalog()}
     saved: dict[str, list[Path]] = {}
     already_full: set[str] = set()
+    seen_hashes: dict[str, set[str]] = {}
 
     for key in catalog_keys:
         cls_dir = CACHE_DIR / key
@@ -524,33 +562,103 @@ async def download_balanced_dataset(max_per_class: int = 16) -> dict[str, list[P
             imgs = sorted(p for p in cls_dir.glob("*.jpg") if p.stat().st_size > 256)
             if imgs:
                 saved[key] = imgs[:max_per_class]
+                seen_hashes[key] = {hashlib.md5(p.read_bytes()).hexdigest() for p in imgs}
                 if len(imgs) >= max_per_class:
                     already_full.add(key)
 
     sem = asyncio.Semaphore(1)
     img_sem = asyncio.Semaphore(16)
 
-    async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
-        async def fetch_and_save(class_key: str, idx: int, img_url: str) -> Optional[Path]:
-            cls_dir = CACHE_DIR / class_key
-            cls_dir.mkdir(parents=True, exist_ok=True)
+    async def fetch_and_save(
+        client: httpx.AsyncClient, class_key: str, idx: int, img_url: str
+    ) -> Optional[Path]:
+        cls_dir = CACHE_DIR / class_key
+        cls_dir.mkdir(parents=True, exist_ok=True)
+        out_path = cls_dir / f"{idx:03d}.jpg"
+        while out_path.exists() and out_path.stat().st_size > 256:
+            idx += 1
             out_path = cls_dir / f"{idx:03d}.jpg"
-            if out_path.exists() and out_path.stat().st_size > 256:
+        async with img_sem:
+            resp = await _get_with_retry(client, img_url, timeout=20.0, retries=3)
+            if not resp or resp.status_code != 200 or not resp.content:
+                return None
+            try:
+                img = Image.open(io.BytesIO(resp.content)).convert("RGB")
+                img.thumbnail((320, 320), Image.Resampling.BILINEAR)
+                buf = io.BytesIO()
+                img.save(buf, format="JPEG", quality=92)
+                raw_jpg = buf.getvalue()
+                digest = hashlib.md5(raw_jpg).hexdigest()
+                bucket = seen_hashes.setdefault(class_key, set())
+                if digest in bucket:
+                    return None
+                bucket.add(digest)
+                out_path.write_bytes(raw_jpg)
                 return out_path
-            async with img_sem:
-                resp = await _get_with_retry(client, img_url, timeout=15.0, retries=2)
-                if not resp or resp.status_code != 200 or not resp.content:
-                    return None
-                try:
-                    img = Image.open(io.BytesIO(resp.content)).convert("RGB")
-                    img.thumbnail((320, 320), Image.Resampling.BILINEAR)
-                    img.save(out_path, format="JPEG", quality=92)
-                    return out_path
-                except Exception:
-                    return None
+            except Exception:
+                return None
 
-        for spec in DATASET_SPECS:
-            partial = await _gather_urls_for_spec(client, spec, max_per_class, already_full, sem)
+    next_index: dict[str, int] = {}
+    for key in catalog_keys:
+        stems = [int(p.stem) for p in saved.get(key, []) if p.stem.isdigit()]
+        next_index[key] = (max(stems) + 1) if stems else len(saved.get(key, []))
+
+    # Direct CDN download from Woundrite/PlantDiseaseClasification labels.csv (bypasses /rows 429 limits)
+    needed_woundrite = {k for k in WOUNDRITE_NAME_TO_CLASS_KEY.values() if k not in already_full}
+    if needed_woundrite:
+        try:
+            labels_csv = hf_hub_download(
+                "Woundrite/PlantDiseaseClasification",
+                "labels.csv",
+                repo_type="dataset",
+            )
+            grouped_urls: dict[str, list[str]] = {}
+            with open(labels_csv, encoding="utf-8") as fh:
+                for row in csv.DictReader(fh):
+                    ck = WOUNDRITE_NAME_TO_CLASS_KEY.get(row.get("class_name", ""))
+                    if not ck or ck in already_full or ck not in catalog_keys:
+                        continue
+                    rel_path = f"{row['split']}/{row['class_folder']}/{row['image_id']}.jpg"
+                    url = f"https://huggingface.co/datasets/Woundrite/PlantDiseaseClasification/resolve/main/{quote(rel_path)}"
+                    grouped_urls.setdefault(ck, []).append(url)
+
+            rng = random.Random(42)
+            async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
+                tasks = []
+                task_keys = []
+                for ck, urls in sorted(grouped_urls.items()):
+                    rng.shuffle(urls)
+                    need = max(0, max_per_class - len(saved.get(ck, [])))
+                    pick = urls[: min(len(urls), need + 12)]
+                    for u in pick:
+                        idx_val = next_index[ck]
+                        next_index[ck] += 1
+                        tasks.append(fetch_and_save(client, ck, idx_val, u))
+                        task_keys.append(ck)
+                if tasks:
+                    paths = await asyncio.gather(*tasks)
+                    saved_now = 0
+                    for ck, p in zip(task_keys, paths):
+                        if p is not None:
+                            if len(saved.get(ck, [])) < max_per_class:
+                                saved.setdefault(ck, []).append(p)
+                                saved_now += 1
+                                if len(saved[ck]) >= max_per_class:
+                                    already_full.add(ck)
+                            else:
+                                p.unlink(missing_ok=True)
+                    print(f"  [ok] Woundrite/PlantDiseaseClasification (direct CDN): saved {saved_now} images", flush=True)
+        except Exception as exc:
+            print(f"  [skip] Woundrite direct index ({exc})", flush=True)
+
+    for spec in DATASET_SPECS:
+        needed = set(spec.label_map.values()) - already_full
+        if not needed:
+            continue
+        async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
+            partial = await _gather_urls_for_spec(
+                client, spec, max(max_per_class * 2, max_per_class + 20), already_full, sem
+            )
             tasks = []
             task_keys = []
             for class_key, urls in sorted(partial.items()):
@@ -558,36 +666,39 @@ async def download_balanced_dataset(max_per_class: int = 16) -> dict[str, list[P
                     continue
                 existing_count = len(saved.get(class_key, []))
                 need = max(0, max_per_class - existing_count)
-                for offset_i, u in enumerate(urls[:need]):
-                    tasks.append(fetch_and_save(class_key, existing_count + offset_i, u))
+                candidate_urls = urls[existing_count:] + urls[:existing_count]
+                for u in candidate_urls[:need]:
+                    idx_val = next_index[class_key]
+                    next_index[class_key] += 1
+                    tasks.append(fetch_and_save(client, class_key, idx_val, u))
                     task_keys.append(class_key)
             if tasks:
                 paths = await asyncio.gather(*tasks)
                 saved_now = 0
                 for key, p in zip(task_keys, paths):
-                    if p is not None:
+                    if p is not None and len(saved.get(key, [])) < max_per_class:
                         saved.setdefault(key, []).append(p)
                         saved_now += 1
                         if len(saved[key]) >= max_per_class:
                             already_full.add(key)
                 print(f"    saved {saved_now} images immediately from {spec.repo_id}", flush=True)
+        await asyncio.sleep(0.5)
 
     return saved
 
 
 class CachedLeafDataset(Dataset):
-    """PyTorch Dataset backed by locally cached multi-crop leaf JPEGs."""
+    """PyTorch Dataset backed by RAM-cached multi-crop RGB leaf images."""
 
     def __init__(self, samples: list[tuple[Path, int]], transform: transforms.Compose) -> None:
-        self.samples = samples
+        self.samples = [(Image.open(path).convert("RGB"), label) for path, label in samples]
         self.transform = transform
 
     def __len__(self) -> int:
         return len(self.samples)
 
     def __getitem__(self, idx: int) -> tuple[torch.Tensor, int]:
-        path, label = self.samples[idx]
-        img = Image.open(path).convert("RGB")
+        img, label = self.samples[idx]
         return self.transform(img), label
 
 
@@ -656,7 +767,7 @@ def _evaluate(model: nn.Module, loader: DataLoader) -> tuple[float, float]:
     return round(correct_top1 / total, 4), round(correct_top3 / total, 4)
 
 
-def load_cached_only(max_per_class: int = 16) -> dict[str, list[Path]]:
+def load_cached_only(max_per_class: int = 36) -> dict[str, list[Path]]:
     """Read already-cached multi-crop leaf images from dataset_cache without network calls."""
     catalog_keys = {c["class_key"] for c in load_disease_catalog()}
     saved: dict[str, list[Path]] = {}
@@ -672,8 +783,8 @@ def load_cached_only(max_per_class: int = 16) -> dict[str, list[Path]]:
 
 
 def train_model(
-    max_per_class: int = 16,
-    epochs: int = 8,
+    max_per_class: int = 36,
+    epochs: int = 10,
     cached_only: bool = False,
 ) -> dict[str, Any]:
     """Download multi-crop dataset (or load cache), fine-tune ResNet18, and save checkpoint."""
@@ -738,13 +849,13 @@ def train_model(
 
     train_loader = DataLoader(
         CachedLeafDataset(train_samples, train_tf),
-        batch_size=32,
+        batch_size=48,
         shuffle=True,
         num_workers=0,
     )
     val_loader = DataLoader(
         CachedLeafDataset(val_samples, val_tf),
-        batch_size=32,
+        batch_size=48,
         shuffle=False,
         num_workers=0,
     )
@@ -755,15 +866,33 @@ def train_model(
 
     loss_fn = nn.CrossEntropyLoss(label_smoothing=0.05)
 
+    def _persist_best(sd: dict[str, torch.Tensor], top1_val: float, top3_val: float) -> dict[str, Any]:
+        CKPT_DIR.mkdir(parents=True, exist_ok=True)
+        torch.save(sd, CKPT_PATH)
+        rep = {
+            "base_initialization": "BrandonFors/resnet18_plant_disease + ImageNet",
+            "datasets": ["Woundrite/PlantDiseaseClasification"] + [s.repo_id for s in DATASET_SPECS],
+            "classes_total": NUM_CLASSES,
+            "classes_trained": len(covered_indices),
+            "train_images": len(train_samples),
+            "val_images": len(val_samples),
+            "val_top1_accuracy": top1_val,
+            "val_top3_accuracy": top3_val,
+            "class_sample_counts": class_counts,
+            "checkpoint_path": str(CKPT_PATH),
+        }
+        REPORT_PATH.write_text(json.dumps(rep, indent=2, ensure_ascii=False), encoding="utf-8")
+        return rep
+
     # Phase 1: Train layer4 + fc while keeping early leaf filters stable
     for name, param in model.named_parameters():
         param.requires_grad = name.startswith("layer4.") or name.startswith("fc.")
 
-    phase1_epochs = min(4, epochs)
+    phase1_epochs = min(3, epochs)
     opt1 = torch.optim.AdamW(
         [
-            {"params": model.layer4.parameters(), "lr": 2.0e-4},
-            {"params": model.fc.parameters(), "lr": 8.0e-4},
+            {"params": model.layer4.parameters(), "lr": 2.5e-4},
+            {"params": model.fc.parameters(), "lr": 1.0e-3},
         ],
         weight_decay=1e-4,
     )
@@ -771,6 +900,7 @@ def train_model(
     best_top1 = init_top1
     best_top3 = init_top3
     best_sd = {k: v.clone() for k, v in model.state_dict().items()}
+    report: dict[str, Any] = {}
 
     for ep in range(1, phase1_epochs + 1):
         model.train()
@@ -786,19 +916,25 @@ def train_model(
         if top1 > best_top1 or (top1 == best_top1 and top3 > best_top3):
             best_top1, best_top3 = top1, top3
             best_sd = {k: v.clone() for k, v in model.state_dict().items()}
+            report = _persist_best(best_sd, best_top1, best_top3)
 
-    # Phase 2: Unfreeze layer3 + layer4 + fc with gentle cosine annealing
+    # Phase 2: Restore best Phase 1 weights and unfreeze layer2 + layer3 + layer4 + fc
     remaining_epochs = max(0, epochs - phase1_epochs)
     if remaining_epochs > 0:
+        model.load_state_dict(best_sd)
         for name, param in model.named_parameters():
             param.requires_grad = (
-                name.startswith("layer3.") or name.startswith("layer4.") or name.startswith("fc.")
+                name.startswith("layer2.")
+                or name.startswith("layer3.")
+                or name.startswith("layer4.")
+                or name.startswith("fc.")
             )
         opt2 = torch.optim.AdamW(
             [
-                {"params": model.layer3.parameters(), "lr": 6.0e-5},
-                {"params": model.layer4.parameters(), "lr": 1.2e-4},
-                {"params": model.fc.parameters(), "lr": 3.0e-4},
+                {"params": model.layer2.parameters(), "lr": 4.0e-5},
+                {"params": model.layer3.parameters(), "lr": 1.0e-4},
+                {"params": model.layer4.parameters(), "lr": 1.8e-4},
+                {"params": model.fc.parameters(), "lr": 4.0e-4},
             ],
             weight_decay=1e-4,
         )
@@ -818,34 +954,29 @@ def train_model(
             if top1 > best_top1 or (top1 == best_top1 and top3 > best_top3):
                 best_top1, best_top3 = top1, top3
                 best_sd = {k: v.clone() for k, v in model.state_dict().items()}
+                report = _persist_best(best_sd, best_top1, best_top3)
 
     model.load_state_dict(best_sd)
     model.eval()
+    if not report:
+        report = _persist_best(best_sd, best_top1, best_top3)
 
-    CKPT_DIR.mkdir(parents=True, exist_ok=True)
-    torch.save(best_sd, CKPT_PATH)
-
-    report = {
-        "base_initialization": "BrandonFors/resnet18_plant_disease + ImageNet",
-        "datasets": [s.repo_id for s in DATASET_SPECS],
-        "classes_total": NUM_CLASSES,
-        "classes_trained": len(covered_indices),
-        "train_images": len(train_samples),
-        "val_images": len(val_samples),
-        "val_top1_accuracy": best_top1,
-        "val_top3_accuracy": best_top3,
-        "class_sample_counts": class_counts,
-        "checkpoint_path": str(CKPT_PATH),
-    }
-    REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"Saved fine-tuned checkpoint to {CKPT_PATH} (val_top1={best_top1:.2%}, val_top3={best_top3:.2%})", flush=True)
     return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Fine-tune ResNet18 on multi-crop leaf datasets.")
-    parser.add_argument("--max-per-class", type=int, default=16)
+    parser.add_argument("--max-per-class", type=int, default=36)
     parser.add_argument("--epochs", type=int, default=8)
     parser.add_argument("--cached-only", action="store_true")
+    parser.add_argument("--download-only", action="store_true")
     args = parser.parse_args()
-    train_model(max_per_class=args.max_per_class, epochs=args.epochs, cached_only=args.cached_only)
+    if args.download_only:
+        res = asyncio.run(download_balanced_dataset(max_per_class=args.max_per_class))
+        print(
+            f"Download finished: {len(res)} classes populated, {sum(len(v) for v in res.values())} total images.",
+            flush=True,
+        )
+    else:
+        train_model(max_per_class=args.max_per_class, epochs=args.epochs, cached_only=args.cached_only)

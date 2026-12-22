@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Camera,
   Check,
   CloudRain,
   Copy,
@@ -25,6 +26,7 @@ import { offlineStorage, QueuedScan } from '@/lib/offlineStorage';
 import { useApp } from '@/components/providers/AppProviders';
 import { MarkdownMessage } from '@/components/chat/MarkdownMessage';
 import { SpeakButton } from '@/components/common/SpeakButton';
+import { CameraCaptureModal } from '@/components/common/CameraCaptureModal';
 import { speakText, startVoiceRecognition, stopSpeech } from '@/lib/speech';
 import {
   getWeatherSafetyBadge,
@@ -83,6 +85,7 @@ export default function WeatherAndChatPage() {
   const [messages, setMessages] = useState<ChatEntry[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [attachedImage, setAttachedImage] = useState<{ base64: string; mime: string } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
@@ -681,6 +684,21 @@ export default function WeatherAndChatPage() {
               className="hidden"
               onChange={(e) => handleAttachImage(e.target.files?.[0])}
             />
+            <CameraCaptureModal
+              open={cameraOpen}
+              onClose={() => setCameraOpen(false)}
+              onCapture={(file) => handleAttachImage(file)}
+              onFallbackUpload={() => fileRef.current?.click()}
+            />
+            <button
+              type="button"
+              onClick={() => setCameraOpen(true)}
+              title={t('camera.attachCamera')}
+              aria-label={t('camera.attachCamera')}
+              className="rounded-xl border border-agro-200 bg-agro-50 p-2.5 text-agro-800 hover:bg-agro-100"
+            >
+              <Camera className="h-4 w-4" />
+            </button>
             <button
               type="button"
               onClick={() => fileRef.current?.click()}

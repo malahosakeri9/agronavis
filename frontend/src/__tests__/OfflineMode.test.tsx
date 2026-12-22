@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AppProviders } from '@/components/providers/AppProviders';
 import { Navbar } from '@/components/layout/Navbar';
 import { OfflineInstallBanner } from '@/components/layout/OfflineInstallBanner';
+import CropScanPage from '@/app/scan/page';
 import { offlineStorage } from '@/lib/offlineStorage';
 
 describe('OfflineMode toggle, per-user scan privacy & Sync Now', () => {
@@ -92,6 +93,52 @@ describe('OfflineMode toggle, per-user scan privacy & Sync Now', () => {
       expect(updated[0].synced).toBe(true);
     } finally {
       global.fetch = prevFetch;
+    }
+  });
+
+  it('opens live rear camera modal with facingMode environment instead of file upload picker', async () => {
+    const mockStop = jest.fn();
+    const mockGetUserMedia = jest.fn().mockResolvedValue({
+      getTracks: () => [{ stop: mockStop }],
+    });
+    const origMediaDevices = navigator.mediaDevices;
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: mockGetUserMedia,
+        enumerateDevices: jest.fn().mockResolvedValue([]),
+      },
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, 'play', {
+      configurable: true,
+      value: jest.fn().mockResolvedValue(undefined),
+    });
+
+    try {
+      render(
+        <AppProviders>
+          <CropScanPage />
+        </AppProviders>
+      );
+
+      const cameraBtn = screen.getByRole('button', { name: /Use Rear Camera/i });
+      fireEvent.click(cameraBtn);
+
+      expect(await screen.findByRole('dialog', { name: /Live Crop Camera/i })).toBeInTheDocument();
+      await waitFor(() => {
+        expect(mockGetUserMedia).toHaveBeenCalledWith(
+          expect.objectContaining({
+            video: expect.objectContaining({
+              facingMode: { ideal: 'environment' },
+            }),
+          })
+        );
+      });
+    } finally {
+      Object.defineProperty(navigator, 'mediaDevices', {
+        configurable: true,
+        value: origMediaDevices,
+      });
     }
   });
 });

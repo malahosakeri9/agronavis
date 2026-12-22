@@ -530,5 +530,20 @@
     "decreaseArea": "Decrease field size",
     "increaseArea": "Increase field size",
     "askAiHelp": "Ask AI About This"
+  },
+  "camera": {
+    "title": "Live Crop Camera",
+    "hint": "Center the crop leaf inside the frame in natural daylight, then tap Capture Photo.",
+    "capture": "Capture Photo",
+    "switch": "Switch Camera",
+    "close": "Close camera",
+    "starting": "Starting camera...",
+    "unavailable": "Unable to open device camera. Allow camera permission or upload an image file.",
+    "unsupported": "Live camera API is unavailable in this browser. Upload a leaf image instead.",
+    "uploadInstead": "Upload Image File Instead",
+    "attachCamera": "Take photo with camera",
+    "samplesTitle": "Trained Sample Crop Photos (Click to Test)",
+    "samplesSubtitle": "Real photographs from the dataset used to train the AI model. Tap any photo to test instantly, or download it to test upload.",
+    "sampleDownload": "Save image"
   }
 }

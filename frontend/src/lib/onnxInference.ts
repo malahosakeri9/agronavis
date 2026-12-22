@@ -65,6 +65,7 @@ function evaluateClientLeafHeuristic(data: Uint8ClampedArray) {
   let gSum = 0;
   let bSum = 0;
   let greenPixels = 0;
+  let amberLeafPixels = 0;
   let skinPixels = 0;
   const n = data.length / 4;
 
@@ -78,6 +79,8 @@ function evaluateClientLeafHeuristic(data: Uint8ClampedArray) {
 
     if (g > r * 0.96 && g > b * 1.04 && 2 * g - r - b > 12) {
       greenPixels += 1;
+    } else if (g > b * 1.05 && r > 60 && r >= b * 1.12 && r - b > 18) {
+      amberLeafPixels += 1;
     }
     if (r > 95 && g > 40 && b > 20 && r > g && r > b && r - g > 12 && r - b > 20) {
       skinPixels += 1;
@@ -94,6 +97,7 @@ function evaluateClientLeafHeuristic(data: Uint8ClampedArray) {
   const avgDiff = varianceSum / n;
   const isFlatBlank = avgDiff < 8;
   const greenRatio = greenPixels / n;
+  const foliageScore = (greenPixels + amberLeafPixels * 0.65) / n;
   const skinRatio = skinPixels / n;
 
   if (isFlatBlank) {
@@ -102,12 +106,12 @@ function evaluateClientLeafHeuristic(data: Uint8ClampedArray) {
   if (skinRatio > 0.12 && skinRatio > greenRatio * 1.5) {
     return { rejected: true, plantScore: 0.06, nonPlantMaxScore: 0.90 };
   }
-  if (greenRatio < 0.03) {
+  if (greenRatio < 0.015 && foliageScore < 0.06) {
     return { rejected: true, plantScore: 0.08, nonPlantMaxScore: 0.88 };
   }
   return {
     rejected: false,
-    plantScore: Number(Math.min(0.95, 0.55 + greenRatio * 0.6).toFixed(4)),
+    plantScore: Number(Math.min(0.95, 0.55 + foliageScore * 0.6).toFixed(4)),
     nonPlantMaxScore: 0.09,
   };
 }
