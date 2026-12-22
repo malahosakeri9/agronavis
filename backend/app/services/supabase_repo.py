@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 import uuid
 
+from fastapi import HTTPException, status
 import httpx
 
 from app.config import Settings, get_settings
@@ -75,18 +76,31 @@ class SupabaseRepo:
         )
 
     def _headers(self, user_token: Optional[str] = None) -> dict[str, str]:
+        anon_key = self.settings.supabase_anon_key.strip()
         headers = {
-            "apikey": self.settings.supabase_anon_key,
+            "apikey": anon_key,
             "Content-Type": "application/json",
             "Prefer": "return=representation",
         }
         if user_token:
             headers["Authorization"] = f"Bearer {user_token}"
-        elif self.settings.supabase_anon_key and not self.settings.supabase_anon_key.startswith(
-            "sb_publishable_"
-        ):
-            headers["Authorization"] = f"Bearer {self.settings.supabase_anon_key}"
+        elif anon_key and not anon_key.startswith("sb_publishable_"):
+            headers["Authorization"] = f"Bearer {anon_key}"
         return headers
+
+    @staticmethod
+    def _raise_upstream_error(action: str, exc: Exception) -> None:
+        if isinstance(exc, httpx.HTTPStatusError):
+            detail = exc.response.text[:250] if exc.response is not None else str(exc)
+            code = exc.response.status_code if exc.response is not None else 502
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=f"Supabase {action} failed ({code}): {detail}",
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Supabase {action} error: {exc}",
+        ) from exc
 
     async def list_rows(
         self,
@@ -110,10 +124,13 @@ class SupabaseRepo:
         if filters:
             params.update(filters)
         url = f"{self.settings.supabase_url.rstrip('/')}/rest/v1/{table}"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(url, headers=self._headers(user_token), params=params)
-            resp.raise_for_status()
-            return resp.json()
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(url, headers=self._headers(user_token), params=params)
+                resp.raise_for_status()
+                return resp.json()
+        except Exception as exc:
+            self._raise_upstream_error(f"select({table})", exc)
 
     async def insert_row(
         self,
@@ -131,11 +148,14 @@ class SupabaseRepo:
             return row
 
         url = f"{self.settings.supabase_url.rstrip('/')}/rest/v1/{table}"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(url, headers=self._headers(user_token), json=payload)
-            resp.raise_for_status()
-            data = resp.json()
-            return data[0] if isinstance(data, list) and data else data
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.post(url, headers=self._headers(user_token), json=payload)
+                resp.raise_for_status()
+                data = resp.json()
+                return data[0] if isinstance(data, list) and data else data
+        except Exception as exc:
+            self._raise_upstream_error(f"insert({table})", exc)
 
     async def update_row(
         self,
@@ -155,16 +175,19 @@ class SupabaseRepo:
             return None
 
         url = f"{self.settings.supabase_url.rstrip('/')}/rest/v1/{table}"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.patch(
-                url,
-                headers=self._headers(user_token),
-                params={"id": f"eq.{row_id}"},
-                json=payload,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-            return data[0] if isinstance(data, list) and data else None
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.patch(
+                    url,
+                    headers=self._headers(user_token),
+                    params={"id": f"eq.{row_id}"},
+                    json=payload,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                return data[0] if isinstance(data, list) and data else None
+        except Exception as exc:
+            self._raise_upstream_error(f"update({table})", exc)
 
     async def delete_row(
         self,
@@ -184,14 +207,17 @@ class SupabaseRepo:
             return False
 
         url = f"{self.settings.supabase_url.rstrip('/')}/rest/v1/{table}"
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.delete(
-                url,
-                headers=self._headers(user_token),
-                params={"id": f"eq.{row_id}"},
-            )
-            resp.raise_for_status()
-            return True
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.delete(
+                    url,
+                    headers=self._headers(user_token),
+                    params={"id": f"eq.{row_id}"},
+                )
+                resp.raise_for_status()
+                return True
+        except Exception as exc:
+            self._raise_upstream_error(f"delete({table})", exc)
 
 
 def get_repo() -> SupabaseRepo:

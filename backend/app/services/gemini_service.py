@@ -91,7 +91,7 @@ def _build_gemini_payload(
     return {
         "system_instruction": {"parts": [{"text": system_text}]},
         "contents": contents,
-        "generationConfig": {"temperature": 0.5, "maxOutputTokens": 1200},
+        "generationConfig": {"temperature": 0.5, "maxOutputTokens": 2048},
     }
 
 
@@ -438,8 +438,8 @@ async def stream_agronomy_chat_reply(
                             continue
                     yield f"data: {json.dumps({'done': True, 'mode': 'gemini_live', 'model': model_name})}\n\n"
                     return
-            except httpx.TimeoutException:
-                last_status_note = f"{model_name}: request timed out"
+            except (httpx.TimeoutException, httpx.HTTPError):
+                last_status_note = f"{model_name}: stream interrupted"
                 if emitted_any_token:
                     yield f"data: {json.dumps({'done': True, 'mode': 'gemini_live', 'model': model_name})}\n\n"
                     return

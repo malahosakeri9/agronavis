@@ -223,15 +223,9 @@ export default function WeatherAndChatPage() {
       let finalMode = 'gemini_live';
       let finalModel = geminiStatus?.model || 'gemini-3.5-flash-lite';
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const events = buffer.split('\n\n');
-        buffer = events.pop() || '';
-
-        for (const ev of events) {
-          const line = ev.trim();
+      const processSseChunk = (rawEvent: string) => {
+        for (const rawLine of rawEvent.split(/\r?\n/)) {
+          const line = rawLine.trim();
           if (!line.startsWith('data:')) continue;
           const jsonStr = line.slice(5).trim();
           if (!jsonStr) continue;
@@ -262,6 +256,23 @@ export default function WeatherAndChatPage() {
           } catch {
             // Skip malformed SSE chunk
           }
+        }
+      };
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (value) {
+          buffer += decoder.decode(value, { stream: !done });
+        }
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = done ? '' : events.pop() || '';
+        for (const ev of events) {
+          processSseChunk(ev);
+        }
+        if (done) {
+          const tail = decoder.decode();
+          if (tail) processSseChunk(tail);
+          break;
         }
       }
     } catch {

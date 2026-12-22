@@ -6,7 +6,15 @@ from functools import lru_cache
 from pathlib import Path
 from typing import List
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _clean_env_str(value: str, expected_prefix: str = "") -> str:
+    cleaned = value.strip().strip('"').strip("'").strip()
+    if expected_prefix and cleaned.startswith(f"{expected_prefix}="):
+        cleaned = cleaned.split("=", 1)[1].strip().strip('"').strip("'")
+    return cleaned
 
 
 class Settings(BaseSettings):
@@ -26,6 +34,26 @@ class Settings(BaseSettings):
     openweathermap_api_key: str = ""
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+
+    @field_validator("supabase_url", mode="before")
+    @classmethod
+    def _clean_supabase_url(cls, v: object) -> str:
+        return _clean_env_str(str(v or ""), "SUPABASE_URL")
+
+    @field_validator("supabase_anon_key", mode="before")
+    @classmethod
+    def _clean_supabase_anon(cls, v: object) -> str:
+        return _clean_env_str(str(v or ""), "SUPABASE_ANON_KEY")
+
+    @field_validator("gemini_api_key", mode="before")
+    @classmethod
+    def _clean_gemini_key(cls, v: object) -> str:
+        return _clean_env_str(str(v or ""), "GEMINI_API_KEY")
+
+    @field_validator("openweathermap_api_key", mode="before")
+    @classmethod
+    def _clean_owm_key(cls, v: object) -> str:
+        return _clean_env_str(str(v or ""), "OPENWEATHERMAP_API_KEY")
 
     clip_model_id: str = "openai/clip-vit-base-patch32"
     clip_non_plant_threshold: float = 0.85

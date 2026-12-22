@@ -60,6 +60,7 @@ def verify_supabase_jwt(token: str, settings: Settings) -> AuthenticatedUser:
                 token,
                 settings.supabase_jwt_secret,
                 algorithms=[alg],
+                leeway=30,
                 options=options,
             )
         else:
@@ -84,6 +85,7 @@ def verify_supabase_jwt(token: str, settings: Settings) -> AuthenticatedUser:
                 token,
                 signing_key,
                 algorithms=[alg],
+                leeway=30,
                 options=options,
             )
 
