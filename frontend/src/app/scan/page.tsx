@@ -8,7 +8,6 @@ import {
   Camera,
   CheckCircle2,
   Cpu,
-  Download,
   History,
   Mic,
   ShieldAlert,
@@ -30,21 +29,6 @@ import {
   localizePathogen,
   localizeSeverity,
 } from '@/lib/i18nHelpers';
-
-const TRAINED_SAMPLES = [
-  { file: 'Tomato___Early_blight.jpg', crop: 'Tomato', disease: 'Early Blight' },
-  { file: 'Tomato___Healthy.jpg', crop: 'Tomato', disease: 'Healthy' },
-  { file: 'Rice___Leaf_blast.jpg', crop: 'Rice (Paddy)', disease: 'Rice Leaf Blast' },
-  { file: 'Wheat___Loose_smut.jpg', crop: 'Wheat', disease: 'Loose Smut' },
-  { file: 'Potato___Late_blight.jpg', crop: 'Potato', disease: 'Late Blight' },
-  { file: 'Banana___Panama_wilt.jpg', crop: 'Banana', disease: 'Panama Wilt (Fusarium)' },
-  { file: 'Mango___Anthracnose.jpg', crop: 'Mango', disease: 'Anthracnose' },
-  { file: 'Cotton___Cotton_leaf_curl_virus.jpg', crop: 'Cotton', disease: 'Cotton Leaf Curl Virus' },
-  { file: 'Corn___Fall_armyworm_damage.jpg', crop: 'Corn (Maize)', disease: 'Fall Armyworm Foliar Damage' },
-  { file: 'Citrus___Canker.jpg', crop: 'Citrus', disease: 'Citrus Canker' },
-  { file: 'Apple___Black_rot.jpg', crop: 'Apple', disease: 'Black Rot' },
-  { file: 'Sugarcane___Red_rot.jpg', crop: 'Sugarcane', disease: 'Red Rot' },
-];
 
 interface DiagnosisResponse {
   status: 'diagnosed' | 'rejected';
@@ -197,20 +181,6 @@ export default function CropScanPage() {
   const handleDiagnose = async () => {
     if (!selectedFile) return;
     await runDiagnosisForFile(selectedFile);
-  };
-
-  const handleTestSample = async (sampleFile: string) => {
-    setErrorMsg(null);
-    try {
-      const resp = await fetch(`/samples/${sampleFile}`);
-      if (!resp.ok) throw new Error(`Sample image not found (${resp.status})`);
-      const blob = await resp.blob();
-      const file = new File([blob], sampleFile, { type: 'image/jpeg' });
-      handleSelectFile(file);
-      await runDiagnosisForFile(file);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t('scan.previewPlaceholder'));
-    }
   };
 
   const stages = [
@@ -556,52 +526,6 @@ export default function CropScanPage() {
               </div>
             </div>
           )}
-
-          {/* Curated Verified Sample Images for Testing */}
-          <div className="rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-3">
-            <div>
-              <h3 className="text-sm font-bold text-agro-900">{t('camera.samplesTitle')}</h3>
-              <p className="text-xs text-earth-700">{t('camera.samplesSubtitle')}</p>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-              {TRAINED_SAMPLES.map((s) => (
-                <div
-                  key={s.file}
-                  className="group relative overflow-hidden rounded-2xl border border-agro-200 bg-agro-50 hover:border-agro-500 transition"
-                >
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => void handleTestSample(s.file)}
-                    className="w-full text-left disabled:opacity-60"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={`/samples/${s.file}`}
-                      alt={`${s.crop} — ${s.disease}`}
-                      className="h-20 w-full object-cover"
-                    />
-                    <div className="p-2">
-                      <p className="truncate text-[11px] font-extrabold text-agro-900">
-                        {localizeCrop(s.crop, t)}
-                      </p>
-                      <p className="truncate text-[10px] text-earth-700">
-                        {localizeDisease(s.disease, t)}
-                      </p>
-                    </div>
-                  </button>
-                  <a
-                    href={`/samples/${s.file}`}
-                    download={s.file}
-                    title={t('camera.sampleDownload')}
-                    className="absolute top-1.5 right-1.5 rounded-lg bg-white/90 p-1 text-agro-900 shadow hover:bg-white"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              ))}
-            </div>
-          </div>
 
           {/* Offline/Local Scan History */}
           <div className="rounded-3xl border border-agro-200 bg-white p-5 shadow-sm space-y-3">

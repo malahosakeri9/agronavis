@@ -18,7 +18,7 @@ async def root() -> dict:
         "status": "ok",
         "docs": "/docs",
         "health": "/health",
-        "frontend_url": "http://localhost:3000",
+        "frontend_url": settings.cors_origin_list[0],
     }
 
 

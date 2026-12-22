@@ -12,8 +12,8 @@ from PIL import Image, ImageStat
 
 from app.config import Settings, get_settings
 from ml.class_labels import get_disease_by_index, load_disease_catalog
-from ml.resnet18_model import NUM_CLASSES, build_resnet18_86
 
+NUM_CLASSES = 86
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
@@ -39,6 +39,9 @@ class CropDiseasePipeline:
         self._ort_session = None
 
     def _ensure_clip(self) -> tuple[Any, Any] | tuple[None, None]:
+        if not self.settings.enable_clip_gate:
+            self._clip_load_failed = True
+            return None, None
         if self._clip_model is not None and self._clip_processor is not None:
             return self._clip_model, self._clip_processor
         if self._clip_load_failed:
@@ -70,28 +73,57 @@ class CropDiseasePipeline:
             self._clip_load_failed = True
             return None, None
 
+    def _resolve_onnx_path(self) -> Optional[Path]:
+        candidates = [
+            (self.settings.backend_root / self.settings.onnx_model_path).resolve(),
+            (self.settings.backend_root / "ml" / "models" / "resnet18_plant_86.onnx").resolve(),
+            (self.settings.backend_root.parent / "frontend" / "public" / "models" / "resnet18_plant_86.onnx").resolve(),
+        ]
+        for candidate in candidates:
+            if candidate.exists():
+                return candidate
+        return None
+
     def _ensure_classifier(self) -> None:
         if self._resnet_model is not None or self._ort_session is not None:
             return
 
-        onnx_path = (self.settings.backend_root / self.settings.onnx_model_path).resolve()
+        onnx_path = self._resolve_onnx_path()
         weights_path = (self.settings.backend_root / self.settings.resnet_weights_path).resolve()
 
-        if weights_path.exists() or not onnx_path.exists():
-            self._resnet_model = build_resnet18_86(
-                num_classes=NUM_CLASSES,
-                pretrained_backbone=False,
-                weights_path=weights_path if weights_path.exists() else None,
-            )
-            return
+        if onnx_path is not None and (self.settings.prefer_onnx or not weights_path.exists()):
+            try:
+                import onnxruntime as ort
+
+                self._ort_session = ort.InferenceSession(
+                    str(onnx_path), providers=["CPUExecutionProvider"]
+                )
+                return
+            except Exception:
+                pass
 
         try:
+            from ml.resnet18_model import build_resnet18_86
+
+            if weights_path.exists() or onnx_path is None:
+                self._resnet_model = build_resnet18_86(
+                    num_classes=NUM_CLASSES,
+                    pretrained_backbone=False,
+                    weights_path=weights_path if weights_path.exists() else None,
+                )
+                return
+        except Exception:
+            pass
+
+        if onnx_path is not None:
             import onnxruntime as ort
 
             self._ort_session = ort.InferenceSession(
                 str(onnx_path), providers=["CPUExecutionProvider"]
             )
-        except Exception:
+        else:
+            from ml.resnet18_model import build_resnet18_86
+
             self._resnet_model = build_resnet18_86(num_classes=NUM_CLASSES, pretrained_backbone=False)
 
     def check_plant_scope(self, image: Image.Image) -> dict[str, Any]:
@@ -136,8 +168,10 @@ class CropDiseasePipeline:
         is_flat_blank = std_sum < 9.0
 
         green_mask = (g > r * 0.96) & (g > b * 1.04) & ((2.0 * g - r - b) > 12.0)
+        amber_mask = (~green_mask) & (g > b * 1.05) & (r > 60) & (r >= b * 1.12) & ((r - b) > 18.0)
         skin_mask = (r > 95) & (g > 40) & (b > 20) & (r > g) & (r > b) & ((r - g) > 12) & ((r - b) > 20)
         green_ratio = float(np.mean(green_mask))
+        foliage_score = float(green_ratio + np.mean(amber_mask) * 0.65)
         skin_ratio = float(np.mean(skin_mask))
 
         if is_flat_blank:
@@ -148,8 +182,8 @@ class CropDiseasePipeline:
             plant_score = 0.06
             non_plant_max = 0.89
             non_plant_total = 0.94
-        elif green_ratio >= 0.06:
-            plant_score = 0.86
+        elif green_ratio >= 0.015 or foliage_score >= 0.06:
+            plant_score = min(0.95, 0.55 + foliage_score * 0.6)
             non_plant_max = 0.08
             non_plant_total = 0.14
         else:
@@ -274,7 +308,7 @@ class CropDiseasePipeline:
             "status": "diagnosed",
             "message": f"{disease['crop_name']} — {disease['disease_name']}",
             "inference_mode": inference_mode,
-            "weights_trained_checkpoint": weights_ckpt.exists(),
+            "weights_trained_checkpoint": weights_ckpt.exists() or self._ort_session is not None,
             "clip_check": scope,
             "preprocessing": {
                 "target_size": [224, 224],

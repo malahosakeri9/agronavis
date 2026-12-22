@@ -4,7 +4,7 @@ services:
     runtime: docker
     rootDir: backend
     dockerfilePath: ./Dockerfile
-    plan: starter
+    plan: free
     region: singapore
     healthCheckPath: /health
     envVars:
@@ -12,8 +12,16 @@ services:
         value: production
       - key: PORT
         value: "8000"
+      - key: PREFER_ONNX
+        value: "true"
+      - key: ENABLE_CLIP_GATE
+        value: "false"
+      - key: ENABLE_ML_PRELOAD
+        value: "true"
+      - key: ONNX_MODEL_PATH
+        value: ml/models/resnet18_plant_86.onnx
       - key: CORS_ORIGINS
-        sync: false
+        value: https://agronavis-ten.vercel.app,https://agronavis-malahosakeri9-9326.vercel.app,http://localhost:3000
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
@@ -26,5 +34,3 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: ENABLE_ML_PRELOAD
-        value: "false"

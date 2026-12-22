@@ -29,8 +29,10 @@ class Settings(BaseSettings):
 
     clip_model_id: str = "openai/clip-vit-base-patch32"
     clip_non_plant_threshold: float = 0.85
+    enable_clip_gate: bool = True
+    prefer_onnx: bool = False
     resnet_weights_path: str = "ml/checkpoints/resnet18_plant_86.pth"
-    onnx_model_path: str = "../frontend/public/models/resnet18_plant_86.onnx"
+    onnx_model_path: str = "ml/models/resnet18_plant_86.onnx"
     enable_ml_preload: bool = False
 
     model_config = SettingsConfigDict(
