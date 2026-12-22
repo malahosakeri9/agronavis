@@ -55,6 +55,9 @@ describe('LanguageSwitcher (7 Indian languages) & Dashboard cleanup', () => {
     expect(screen.queryByText(/Supported Crop Species/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/District Soil Profiles/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Supported Languages/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText('AI-Based Crop Disease Detection and Farm Advisory Platform')
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Refresh Weather/i })).toBeInTheDocument();
     const guideBtn = screen.getAllByRole('button', { name: /Listen: How to Use This App/i })[0];
     expect(guideBtn).toBeInTheDocument();
